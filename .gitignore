@@ -1,0 +1,18 @@
+# Base de datos local (puede contener tráfico real)
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Entorno de desarrollo
+.idea/
+.vscode/
+*.swp
+.DS_Store

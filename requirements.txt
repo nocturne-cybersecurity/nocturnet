@@ -1,0 +1,16 @@
+# Nocturnet no necesita dependencias pip: todo el proyecto usa únicamente la
+# biblioteca estándar de Python (socket, selectors, sqlite3, http.server, etc.).
+#
+# Por eso este archivo se deja sin paquetes de terceros: `pip install -r
+# requirements.txt` es seguro y no descarga nada.
+#
+# Requisitos del sistema (se instalan con el gestor de paquetes de la distro,
+# no con pip):
+#   - Python 3.10 o superior (probado con Python 3.13)
+#   - Linux (UFW, sockets crudos y /proc/net/fib_trie)
+#   - ufw    -> opcional, para abrir automáticamente los puertos señuelo
+#   - nmap   -> opcional, para los escaneos locales desde el panel
+#   - sqlite3 -> opcional, solo para consultar la base de datos desde la CLI
+#
+# Ejemplo en Debian/Ubuntu:
+#   sudo apt install python3 ufw nmap sqlite3

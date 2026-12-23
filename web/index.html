@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark light">
+    <title>Nocturnet · Security Center</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%232563eb'/%3E%3Cpath d='M12 4l6 2.6v4.2c0 3.9-2.6 7-6 8.7-3.4-1.7-6-4.8-6-8.7V6.6L12 4z' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Cpath d='M9 12l2 2 4-4' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+    <script>
+        (function () {
+            try {
+                var guardado = localStorage.getItem("nocturnet-theme");
+                var tema = guardado === "light" || guardado === "dark"
+                    ? guardado
+                    : (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+                document.documentElement.setAttribute("data-theme", tema);
+            } catch (e) {
+                document.documentElement.setAttribute("data-theme", "dark");
+            }
+        })();
+    </script>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true">
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9L2.6 17.2A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></symbol>
+    <symbol id="i-radar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/><line x1="12" y1="12" x2="19" y2="5"/></symbol>
+    <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="3"/><circle cx="9" cy="14" r="1.3"/><circle cx="15" cy="14" r="1.3"/><line x1="12" y1="8" x2="12" y2="4"/><circle cx="12" cy="3" r="1"/><line x1="1.5" y1="13" x2="4" y2="13"/><line x1="20" y1="13" x2="22.5" y2="13"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><polyline points="7 9 10.5 12 7 15"/><line x1="12.5" y1="15" x2="17" y2="15"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.2"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><polyline points="2 12 6 12 9 4 13 20 16 12 22 12"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><polyline points="21 4 21 9 16 9"/><path d="M20.4 14a8.5 8.5 0 1 1-2-8.8L21 9"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><polyline points="4 12.5 9.5 18 20 6.5"/></symbol>
+    <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><line x1="7" y1="7.5" x2="7.01" y2="7.5"/><line x1="7" y1="16.5" x2="7.01" y2="16.5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><polygon points="13 2 4 14 11 14 10 22 20 10 13 10 13 2"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><polyline points="4 7 20 7"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4.5"/><line x1="12" y1="19.5" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="6.7" y2="6.7"/><line x1="17.3" y1="17.3" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="4.5" y2="12"/><line x1="19.5" y1="12" x2="22" y2="12"/><line x1="4.9" y1="19.1" x2="6.7" y2="17.3"/><line x1="17.3" y1="6.7" x2="19.1" y2="4.9"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4 7 7 0 0 0 20 14.5z"/></symbol>
+    <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/></symbol>
+</svg>
+
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-logo"><svg class="icon"><use href="#i-shield"></use></svg></div>
+            <div>
+                <div class="brand-name">NOCTURNET</div>
+                <div class="brand-sub">Security Center</div>
+            </div>
+        </div>
+        <nav class="nav" id="nav">
+            <button class="nav-item active" data-view="panel"><svg class="icon"><use href="#i-grid"></use></svg><span>Panel</span></button>
+            <button class="nav-item" data-view="alertas"><svg class="icon"><use href="#i-alert"></use></svg><span>Alertas</span><span class="nav-badge" id="nav-alertas-badge" hidden>0</span></button>
+            <button class="nav-item" data-view="escaneos"><svg class="icon"><use href="#i-radar"></use></svg><span>Escaneos</span></button>
+            <button class="nav-item" data-view="bots"><svg class="icon"><use href="#i-bot"></use></svg><span>Bots</span></button>
+            <button class="nav-item" data-view="hacking"><svg class="icon"><use href="#i-terminal"></use></svg><span>Intentos de hacking</span></button>
+            <button class="nav-item" data-view="proteccion"><svg class="icon"><use href="#i-lock"></use></svg><span>Protección</span></button>
+        </nav>
+        <div class="sidebar-footer">
+            <div class="version">Nocturnet 1.0</div>
+        </div>
+    </aside>
+
+    <main class="main">
+        <header class="topbar">
+            <div class="topbar-title">
+                <h1 id="view-title">Panel de control</h1>
+                <p id="view-subtitle">Resumen de la actividad detectada</p>
+            </div>
+            <div class="topbar-actions">
+                <button class="btn btn-icon" id="btn-tema" type="button" aria-label="Cambiar tema" title="Cambiar tema">
+                    <svg class="icon"><use href="#i-sun"></use></svg>
+                </button>
+                <button class="btn btn-primary" id="btn-escanear-top" type="button"><svg class="icon"><use href="#i-radar"></use></svg><span>Escanear</span></button>
+            </div>
+        </header>
+
+        <div class="content">
+            <!-- ===================== PANEL ===================== -->
+            <section class="view active" id="view-panel">
+                <div class="status-strip" id="resumen-strip">
+                    <div class="status-icon"><svg class="icon"><use href="#i-shield"></use></svg></div>
+                    <div class="status-text">
+                        <div class="status-title">Resumen del honeypot</div>
+                        <div class="status-desc" id="hero-desc">Cargando datos de actividad…</div>
+                    </div>
+                    <div class="status-meta">
+                        <div><span class="meta-label">Puertos señuelo</span><span class="meta-value" id="hero-puertos">—</span></div>
+                        <div><span class="meta-label">Tiempo en marcha</span><span class="meta-value" id="hero-uptime">—</span></div>
+                        <div><span class="meta-label">Eventos registrados</span><span class="meta-value" id="hero-registros">—</span></div>
+                    </div>
+                </div>
+                <div class="warning-banner" id="aviso-proteccion" hidden>
+                    <svg class="icon"><use href="#i-alert"></use></svg>
+                    <span>La protección en tiempo real está desactivada: las IPs bloqueadas no se están rechazando.</span>
+                </div>
+
+                <div class="stats-grid">
+                    <div class="stat-card c-blue">
+                        <div class="stat-icon"><svg class="icon"><use href="#i-activity"></use></svg></div>
+                        <div class="stat-info"><span class="stat-label">Eventos analizados</span><span class="stat-value" id="stat-eventos">0</span><span class="stat-sub" id="stat-eventos-sub">—</span></div>
+                    </div>
+                    <div class="stat-card c-amber">
+                        <div class="stat-icon"><svg class="icon"><use href="#i-alert"></use></svg></div>
+                        <div class="stat-info"><span class="stat-label">Alertas activas</span><span class="stat-value" id="stat-alertas">0</span><span class="stat-sub" id="stat-alertas-sub">—</span></div>
+                    </div>
+                    <div class="stat-card c-cyan">
+                        <div class="stat-icon"><svg class="icon"><use href="#i-radar"></use></svg></div>
+                        <div class="stat-info"><span class="stat-label">Escaneos detectados</span><span class="stat-value" id="stat-escaneos">0</span><span class="stat-sub" id="stat-escaneos-sub">—</span></div>
+                    </div>
+                    <div class="stat-card c-violet">
+                        <div class="stat-icon"><svg class="icon"><use href="#i-bot"></use></svg></div>
+                        <div class="stat-info"><span class="stat-label">Bots identificados</span><span class="stat-value" id="stat-bots">0</span><span class="stat-sub" id="stat-bots-sub">—</span></div>
+                    </div>
+                    <div class="stat-card c-red">
+                        <div class="stat-icon"><svg class="icon"><use href="#i-terminal"></use></svg></div>
+                        <div class="stat-info"><span class="stat-label">Intentos de hacking</span><span class="stat-value" id="stat-hackeos">0</span><span class="stat-sub" id="stat-hackeos-sub">—</span></div>
+                    </div>
+                    <div class="stat-card c-green">
+                        <div class="stat-icon"><svg class="icon"><use href="#i-ban"></use></svg></div>
+                        <div class="stat-info"><span class="stat-label">IPs bloqueadas</span><span class="stat-value" id="stat-bloqueos">0</span><span class="stat-sub" id="stat-bloqueos-sub">—</span></div>
+                    </div>
+                </div>
+
+                <div class="grid-2">
+                    <div class="card chart-card">
+                        <div class="card-head">
+                            <div><h3>Actividad en tiempo real</h3><p>Últimos 2 minutos · intervalos de 5 segundos</p></div>
+                            <div class="legend">
+                                <span><i class="sw sw-hack"></i>Hacking</span>
+                                <span><i class="sw sw-alert"></i>Alertas</span>
+                                <span><i class="sw sw-scan"></i>Escaneos</span>
+                                <span><i class="sw sw-bot"></i>Bots</span>
+                            </div>
+                        </div>
+                        <div class="chart-wrap"><svg id="chart-actividad" viewBox="0 0 560 200" preserveAspectRatio="xMidYMid meet"></svg></div>
+                    </div>
+                    <div class="card donut-card">
+                        <div class="card-head"><div><h3>Amenazas por tipo</h3><p>Distribución acumulada</p></div></div>
+                        <div class="donut-layout">
+                            <div class="donut-wrap">
+                                <svg id="chart-donut" viewBox="0 0 120 120"></svg>
+                                <div class="donut-center"><span id="donut-total">0</span><small>amenazas</small></div>
+                            </div>
+                            <div class="donut-legend" id="donut-legend"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid-2">
+                    <div class="card">
+                        <div class="card-head"><div><h3>Alertas recientes</h3><p>Últimas detecciones del motor</p></div><button class="link-btn" data-goto="alertas">Ver todas</button></div>
+                        <div id="panel-alertas" class="mini-list"></div>
+                    </div>
+                    <div class="card">
+                        <div class="card-head"><div><h3>Origen de amenazas</h3><p>IPs con más eventos registrados</p></div></div>
+                        <div id="panel-top-ips" class="bars"></div>
+                    </div>
+                </div>
+
+                <div class="grid-2">
+                    <div class="card events-card">
+                        <div class="card-head"><div><h3>Eventos recientes</h3><p>Últimos eventos registrados por el honeypot</p></div></div>
+                        <div class="table-wrap" id="panel-eventos"></div>
+                    </div>
+                    <div class="card">
+                        <div class="card-head"><div><h3>Puertos más atacados</h3><p>Servicios señuelo con más tráfico</p></div></div>
+                        <div id="panel-top-puertos" class="bars"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ===================== ALERTAS ===================== -->
+            <section class="view" id="view-alertas">
+                <div class="view-head">
+                    <div class="segmented" id="filtro-alertas">
+                        <button data-estado="activa" class="active">Activas</button>
+                        <button data-estado="resuelta">Resueltas</button>
+                        <button data-estado="">Todas</button>
+                    </div>
+                    <div class="view-head-actions">
+                        <button class="btn btn-ghost" id="btn-resolver-todas" type="button"><svg class="icon"><use href="#i-check"></use></svg><span>Resolver todas</span></button>
+                    </div>
+                </div>
+                <div class="mini-stats" id="alertas-resumen"></div>
+                <div class="alert-list" id="lista-alertas"></div>
+                <div class="list-footer" id="footer-alertas"></div>
+            </section>
+
+            <!-- ===================== ESCANEOS ===================== -->
+            <section class="view" id="view-escaneos">
+                <div class="grid-scan">
+                    <div class="card scan-form">
+                        <div class="card-head"><div><h3>Nuevo escaneo Nmap</h3><p>Solo localhost · el tráfico del escaneo no se reporta como ataque</p></div></div>
+                        <div class="field-row">
+                            <div class="field"><label for="scan-objetivo">Objetivo</label><input id="scan-objetivo" value="127.0.0.1" spellcheck="false"></div>
+                            <div class="field"><label for="scan-puertos">Puertos</label><input id="scan-puertos" value="1-2000" placeholder="1-2000 o 22,80,443" spellcheck="false"></div>
+                        </div>
+                        <div class="quick-ports" id="quick-ports">
+                            <button type="button" data-ports="1-1024">1-1024</button>
+                            <button type="button" data-ports="1-100">1-100</button>
+                            <button type="button" data-ports="21,22,23,25,53,80,110,143,443,445">Servicios comunes</button>
+                            <button type="button" data-ports="1-2000">1-2000</button>
+                        </div>
+                        <button class="btn btn-primary btn-block" id="btn-lanzar-scan" type="button"><svg class="icon"><use href="#i-play"></use></svg><span>Lanzar escaneo</span></button>
+                        <p class="hint" id="scan-hint">Nmap usa <code>-sT -Pn -n</code> contra 127.0.0.1. Máximo 2000 puertos. Los puertos menores de 1024 solo se abren si ejecutas Nocturnet con sudo.</p>
+                    </div>
+                    <div class="card scan-jobs-card">
+                        <div class="card-head"><div><h3>Escaneos lanzados</h3><p>Trabajos Nmap ejecutados</p></div></div>
+                        <div id="lista-escaneos" class="job-list"></div>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-head"><div><h3>Escaneos detectados</h3><p>Barridos de puertos y Nmap identificados por el motor</p></div><div class="chips" id="scan-detectados-resumen"></div></div>
+                    <div class="table-wrap" id="tabla-escaneos-detectados"></div>
+                    <div class="list-footer" id="footer-escaneos"></div>
+                </div>
+            </section>
+
+            <!-- ===================== BOTS ===================== -->
+            <section class="view" id="view-bots">
+                <div class="mini-stats" id="bots-stats"></div>
+                <div class="grid-2">
+                    <div class="card">
+                        <div class="card-head"><div><h3>Bots y crawlers detectados</h3><p>User-Agents y clientes automatizados</p></div></div>
+                        <div id="lista-bots" class="threat-list"></div>
+                        <div class="list-footer" id="footer-bots"></div>
+                    </div>
+                    <div class="card">
+                        <div class="card-head"><div><h3>IPs con más actividad de bots</h3><p>Origen del tráfico automatizado</p></div></div>
+                        <div id="top-ips-bots" class="bars"></div>
+                        <div class="card-head sub-head"><div><h3>User-Agents frecuentes</h3><p>Clientes identificados</p></div></div>
+                        <div id="bots-uas" class="bars"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ===================== HACKING ===================== -->
+            <section class="view" id="view-hacking">
+                <div class="mini-stats" id="hack-stats"></div>
+                <div class="grid-2">
+                    <div class="card">
+                        <div class="card-head"><div><h3>Intentos de hacking</h3><p>Payloads maliciosos y fuerza bruta</p></div></div>
+                        <div id="lista-hack" class="threat-list"></div>
+                        <div class="list-footer" id="footer-hacks"></div>
+                    </div>
+                    <div class="card">
+                        <div class="card-head"><div><h3>Patrones más usados</h3><p>Técnicas detectadas por firma</p></div></div>
+                        <div id="hack-patrones" class="bars"></div>
+                        <div class="card-head sub-head"><div><h3>IPs atacantes</h3><p>Origen de los intentos</p></div></div>
+                        <div id="top-ips-hack" class="bars"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ===================== PROTECCIÓN ===================== -->
+            <section class="view" id="view-proteccion">
+                <div class="grid-2">
+                    <div class="card">
+                        <div class="card-head"><div><h3>Configuración de protección</h3><p>Controla el firewall y la respuesta automática</p></div></div>
+                        <div class="toggle-row">
+                            <div><div class="toggle-title">Protección en tiempo real</div><div class="toggle-sub">Rechaza conexiones de IPs bloqueadas</div></div>
+                            <button class="switch" id="sw-protegido" role="switch" aria-checked="true" type="button"><span></span></button>
+                        </div>
+                        <div class="toggle-row">
+                            <div><div class="toggle-title">Respuesta automática</div><div class="toggle-sub">Bloquea IPs externas ante alertas altas o críticas</div></div>
+                            <button class="switch" id="sw-auto" role="switch" aria-checked="true" type="button"><span></span></button>
+                        </div>
+                        <div class="divider"></div>
+                        <div class="data-row">
+                            <svg class="icon"><use href="#i-shield"></use></svg>
+                            <div>
+                                <div class="data-title">Reglas UFW del honeypot</div>
+                                <div class="data-sub" id="firewall-info">—</div>
+                            </div>
+                        </div>
+                        <div class="divider"></div>
+                        <form id="form-bloquear" class="block-form">
+                            <div class="field-row">
+                                <div class="field"><label for="bloquear-ip">Bloquear IP manualmente</label><input id="bloquear-ip" placeholder="Ej: 8.8.4.4" spellcheck="false" autocomplete="off"></div>
+                                <div class="field"><label for="bloquear-motivo">Motivo</label><input id="bloquear-motivo" placeholder="Actividad sospechosa" autocomplete="off"></div>
+                            </div>
+                            <button class="btn btn-danger" type="submit"><svg class="icon"><use href="#i-ban"></use></svg><span>Bloquear IP</span></button>
+                        </form>
+                    </div>
+                    <div class="card">
+                        <div class="card-head"><div><h3>Datos y mantenimiento</h3><p>Almacenamiento local SQLite</p></div></div>
+                        <div class="data-box">
+                            <div class="data-row">
+                                <svg class="icon"><use href="#i-database"></use></svg>
+                                <div>
+                                    <div class="data-title">Base de datos</div>
+                                    <div class="data-sub" id="datos-info">—</div>
+                                </div>
+                            </div>
+                            <p class="hint">Elimina los eventos y alertas almacenados. Los bloqueos activos y la configuración se conservan.</p>
+                            <button class="btn btn-ghost" id="btn-limpiar" type="button"><svg class="icon"><use href="#i-trash"></use></svg><span>Limpiar eventos y alertas</span></button>
+                        </div>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-head"><div><h3>IPs bloqueadas</h3><p id="bloqueos-sub">—</p></div></div>
+                    <div id="lista-bloqueos"></div>
+                </div>
+                <div class="card">
+                    <div class="card-head"><div><h3>Actividad de protección</h3><p>Respuestas automáticas, bloqueos y cambios de configuración</p></div></div>
+                    <div id="lista-respuestas" class="threat-list compact"></div>
+                    <div class="list-footer" id="footer-respuestas"></div>
+                </div>
+            </section>
+        </div>
+    </main>
+</div>
+
+<div class="toasts" id="toasts"></div>
+<script src="/static/logic.js"></script>
+</body>
+</html>

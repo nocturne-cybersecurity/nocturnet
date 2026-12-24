@@ -506,6 +506,39 @@ class Detector:
             if protection.esta_bloqueado(ip):
                 return {"ok": True, "bloqueado": True, "hack": True}
 
+        # 2b) Inspección NGFW: DPI/IPS, aplicación L7 y filtro web
+        info_ngfw = None
+        try:
+            from system.ngfw import motor as ngfw_motor
+            info_ngfw = ngfw_motor.inspeccionar_honeypot(
+                ip, puerto, datos, servicio=servicio)
+        except Exception:
+            info_ngfw = None
+        if info_ngfw and info_ngfw.get("bloqueado"):
+            if info_ngfw.get("etapa") == "ips" or protection.esta_bloqueado(ip):
+                return {"ok": True, "bloqueado": True, "ips": True}
+            emitido = True
+            try:
+                registro.agregar_evento(
+                    "ngfw",
+                    "alta" if info_ngfw.get("etapa") == "webfilter" else "media",
+                    f"NGFW: {info_ngfw.get('motivo') or 'Tráfico bloqueado'}",
+                    f"{ip} hacia {puerto}/tcp ({servicio}): "
+                    f"{info_ngfw.get('motivo')}",
+                    ip=ip, puerto=puerto, servicio=servicio,
+                    detalles={
+                        "etapa": info_ngfw.get("etapa"),
+                        "aplicacion": (info_ngfw.get("aplicacion") or {}).get("id"),
+                        "dominio": info_ngfw.get("dominio") or "",
+                        "payload": fragmento,
+                    },
+                )
+            except Exception:
+                pass
+            return {"ok": True, "bloqueado": True, "ngfw": True}
+        if info_ngfw and info_ngfw.get("hallazgos"):
+            emitido = True
+
         # 3) Bots / clientes automatizados (no duplicar si ya es un hack)
         info_bot = analizar_bot(texto) if not hack_coincidencias else None
         if info_bot:

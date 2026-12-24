@@ -3,9 +3,11 @@
 import time
 
 from services.servicios import SERVICIOS_SIMULADOS
-from system import db, firewall, protection, scan
+from system import db, discord, firewall, protection, scan
 from system import servidor as servidor_senuelo
 from system.logs import registro
+from system.ngfw import auditoria as ngfw_auditoria
+from system.ngfw import motor as ngfw_motor
 from system.util import es_ip_local
 
 
@@ -54,6 +56,8 @@ def payload_estado():
         "proteccion": prot,
         "firewall": firewall.estado(),
         "servidor": srv,
+        "discord": discord.estado(),
+        "ngfw": ngfw_motor.estado(),
         "almacenamiento": almacenamiento,
         "serie": registro.serie_temporal(),
         "eventos": registro.listar_eventos(limite=120),
@@ -61,6 +65,18 @@ def payload_estado():
         "alertas_activas_recientes": alertas_activas_recientes,
         "escaneos": scan.listar_escaneos(limite=25),
         "escaneos_detectados": escaneos_detectados,
+    }
+
+
+def payload_auditoria(accion=None, etapa=None, q=None, limite=100, offset=0):
+    res = ngfw_auditoria.listar(
+        accion=accion, etapa=etapa, q=q, limite=limite, offset=offset)
+    return {
+        "ok": True,
+        "auditoria": res["items"],
+        "total": res["total"],
+        "limite": res["limite"],
+        "offset": res["offset"],
     }
 
 

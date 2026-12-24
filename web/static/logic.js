@@ -18,6 +18,11 @@ const TIPO_INFO = {
     respuesta: { label: "Respuesta", icon: "ban", cls: "amber" },
     proteccion: { label: "Bloqueo", icon: "lock", cls: "orange" },
     sistema: { label: "Sistema", icon: "server", cls: "muted" },
+    ips: { label: "IPS", icon: "filter", cls: "red" },
+    ddos: { label: "DDoS", icon: "zap", cls: "red" },
+    ngfw: { label: "NGFW", icon: "firewall", cls: "cyan" },
+    webfilter: { label: "Filtro web", icon: "globe", cls: "cyan" },
+    vpn: { label: "VPN", icon: "key", cls: "violet" },
 };
 
 const VISTAS = {
@@ -27,6 +32,8 @@ const VISTAS = {
     bots: { title: "Bots y tráfico automatizado", sub: "Crawlers, buscadores y herramientas automatizadas" },
     hacking: { title: "Intentos de hacking", sub: "Payloads maliciosos, exploits y fuerza bruta" },
     proteccion: { title: "Protección", sub: "Firewall, bloqueos y respuestas automáticas" },
+    ngfw: { title: "NGFW", sub: "Firewall de nueva generación: filtrado, IPS, DPI, NAT, VPN y auditoría" },
+    discord: { title: "Discord", sub: "Bot de alertas mediante webhook saliente" },
 };
 
 const LIMITE_LISTA = 150;
@@ -38,6 +45,16 @@ const estado = {
     cache: {},
     polling: false,
     ocupado: {},
+    ngfwTab: "resumen",
+    ngfw: null,
+    ngfwCargando: false,
+    ngfwForms: false,
+    discordTimer: 0,
+    discordForms: false,
+    auditoria: {
+        items: [], total: 0, mostrar: 100, firma: "", cargando: false, rev: 0,
+        filtros: { accion: "", etapa: "", q: "" },
+    },
     listas: {
         alertas: { items: [], total: 0, mostrar: LIMITE_LISTA, firma: "", cargando: false, rev: 0 },
         bots: { items: [], total: 0, mostrar: LIMITE_LISTA, firma: "", cargando: false, rev: 0 },
@@ -201,6 +218,9 @@ function render(data) {
     renderHackingLista();
     renderProteccion(data);
     renderRespuestasLista();
+    renderNGFWResumen(data.ngfw);
+    renderNGFWAuditoriaStats(data.ngfw);
+    renderDiscord(data.discord, false);
     asegurarListas(data);
 }
 
@@ -819,6 +839,1303 @@ function renderRespuestasLista() {
     pintar("lista-respuestas-" + lista.rev, html, $("#lista-respuestas"));
 }
 
+/* ------------------------------------------------------------ Discord / NGFW helpers */
+function setVal(id, value) {
+    const el = document.getElementById(id);
+    if (el && document.activeElement !== el) el.value = value == null ? "" : value;
+}
+
+function setSelectVal(id, value) {
+    const el = document.getElementById(id);
+    if (el && document.activeElement !== el) el.value = value == null ? "" : String(value);
+}
+
+function switchVisual(id, on) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.toggle("on", !!on);
+    el.setAttribute("aria-checked", on ? "true" : "false");
+}
+
+function switchLeer(id) {
+    const el = document.getElementById(id);
+    return !!(el && el.classList.contains("on"));
+}
+
+function toggleSwitch(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    switchVisual(id, !el.classList.contains("on"));
+}
+
+function valor(id) {
+    const el = document.getElementById(id);
+    return el ? String(el.value || "").trim() : "";
+}
+
+function miniStatsHtml(stats) {
+    return stats.map((s) => `
+        <div class="mini-stat" style="--c:${s.c || "var(--accent)"}">
+            <div class="ms-label">${icon(s.icon || "activity")}${esc(s.label)}</div>
+            <div class="ms-value">${esc(s.valor ?? fmt(s.value || 0))}</div>
+            <div class="ms-sub">${esc(s.sub || "")}</div>
+        </div>`).join("");
+}
+
+function infoListHtml(items) {
+    if (!items.length) return emptyHtml("server", "Sin datos");
+    return items.map((it) => `
+        <div class="info-row">
+            ${icon(it.icon || "server")}
+            <div class="info-body">
+                <div class="data-title">${esc(it.titulo || it.t || "")}</div>
+                <div class="data-sub">${esc(it.sub || it.s || "")}</div>
+            </div>
+            <span class="tag ${it.cls || (it.on ? "t-green" : "t-muted")}">${esc(it.estado || it.tag || (it.on ? "Activo" : "Inactivo"))}</span>
+        </div>`).join("");
+}
+
+function auditoriaCard(a) {
+    const ok = a.accion === "permitir";
+    const destino = `${a.destino || a.ip_destino || "—"}${a.puerto_destino ? ":" + a.puerto_destino : ""}`;
+    const origen = `${a.ip_origen || "—"}${a.puerto_origen ? ":" + a.puerto_origen : ""}`;
+    return `
+    <div class="threat-item ${ok ? "" : "sev-media"}">
+        <div class="threat-top">
+            <span class="tag ${ok ? "t-green" : "t-red"}">${icon(ok ? "check" : "ban")}${esc(ok ? "Permitir" : "Bloquear")}</span>
+            <span class="tag t-muted">${esc(a.etapa || "—")}</span>
+            <span class="threat-time">${esc(a.hora || "")}</span>
+        </div>
+        <div class="threat-title">${esc(origen)} <span class="mono" style="color:var(--muted)">→ ${esc(destino)}</span></div>
+        <div class="threat-msg">${esc(a.motivo || "—")}${a.regla ? ` · regla: ${esc(a.regla)}` : ""}${a.dominio ? ` · ${esc(a.dominio)}` : ""}</div>
+    </div>`;
+}
+
+/* ------------------------------------------------------------ Discord */
+function renderDiscord(d, rellenar = false) {
+    if (!d) return;
+    const activo = !!d.activo;
+    const configurado = !!d.configurado;
+    const tagEl = $("#discord-estado-tag");
+    if (tagEl) {
+        const listo = activo && configurado;
+        tagEl.className = `tag ${listo ? "t-green" : "t-muted"}`;
+        tagEl.innerHTML = `${icon(listo ? "check" : "alert")}${listo ? "Activo" : (configurado ? "Inactivo" : "Sin webhook")}`;
+    }
+    const aviso = $("#discord-aviso");
+    if (aviso) aviso.hidden = !!(activo && configurado);
+    if (rellenar || !estado.discordForms) {
+        estado.discordForms = true;
+        switchVisual("sw-discord-activo", activo);
+        setSelectVal("discord-severidad", d.severidad_minima || "alta");
+        setVal("discord-nombre", d.nombre || "");
+        const wh = $("#discord-webhook");
+        if (wh) {
+            wh.value = "";
+            wh.placeholder = d.webhook ? d.webhook : "https://discord.com/api/webhooks/…";
+        }
+        const hint = $("#discord-webhook-hint");
+        if (hint) {
+            hint.textContent = d.webhook
+                ? `Webhook actual: ${d.webhook}. Deja el campo vacío para conservarlo.`
+                : "Pega la URL del webhook del canal de Discord. El token se muestra enmascarado.";
+        }
+    }
+    const st = d.estadisticas || {};
+    const stats = [
+        { label: "Encolados", value: st.encolados || 0, icon: "send", c: "var(--cyan)", sub: "notificaciones recibidas" },
+        { label: "Enviados", value: st.enviados || 0, icon: "check", c: "var(--green)", sub: "entregas correctas" },
+        { label: "Fallidos", value: st.fallidos || 0, icon: "alert", c: "var(--danger)", sub: "errores de envío" },
+        { label: "En cola", valor: fmt(d.colas || 0), icon: "clock", c: "var(--warning)", sub: `${fmt(st.descartados || 0)} descartados` },
+    ];
+    pintar("discord-stats", miniStatsHtml(stats), $("#discord-stats"));
+    const hist = d.historial || [];
+    const html = hist.length ? hist.map((h) => `
+        <div class="threat-item ${h.ok ? "" : "sev-alta"}">
+            <div class="threat-top">
+                <span class="tag ${h.ok ? "t-green" : "t-red"}">${icon(h.ok ? "check" : "alert")}${h.ok ? "Enviado" : "Error"}</span>
+                <span class="threat-time">${esc(h.hora || "")}</span>
+            </div>
+            <div class="threat-title">${esc(h.titulo || "")}</div>
+            <div class="threat-msg">${esc(h.detalle || "")}</div>
+        </div>`).join("") : emptyHtml("send", "Sin envíos todavía");
+    pintar("discord-historial", html, $("#discord-historial"));
+}
+
+async function refrescarDiscord(rellenar = false) {
+    try {
+        const data = await api("/api/discord");
+        renderDiscord(data.discord, rellenar);
+    } catch (e) { /* se reintenta en el siguiente ciclo */ }
+}
+
+/* ------------------------------------------------------------ NGFW resumen */
+function renderNGFWResumen(n) {
+    if (!n) return;
+    const m = n.motor || {};
+    const ec = n.estado_conexiones || {};
+    const i = n.ips || {};
+    const dd = n.ddos || {};
+    const wf = n.webfilter || {};
+    const dn = n.dnsproxy || {};
+    const natD = n.nat || {};
+    const fw = n.forward || {};
+    const vp = n.vpn || {};
+    const aud = n.auditoria || {};
+    const stats = [
+        { label: "Evaluaciones", value: m.evaluaciones || 0, icon: "activity", c: "var(--accent)", sub: `última: ${m.ultima || "—"}` },
+        { label: "Permitidas", value: m.permitidas || 0, icon: "check", c: "var(--green)", sub: "flujos aceptados" },
+        { label: "Bloqueadas", value: m.bloqueadas || 0, icon: "ban", c: "var(--danger)", sub: "flujos denegados" },
+        { label: "Conexiones activas", value: ec.total || 0, icon: "globe", c: "var(--cyan)", sub: `máx. ${fmt(ec.maximo || 0)}` },
+    ];
+    pintar("ngfw-resumen-stats", miniStatsHtml(stats), $("#ngfw-resumen-stats"));
+
+    const dnsActivo = !!(dn.activo && dn.config && dn.config.activo);
+    const natSync = natD.sincronizacion || {};
+    const ipsecEst = (vp.estado || {}).ipsec || {};
+    const ovpnEst = (vp.estado || {}).openvpn || {};
+    const wgEst = (vp.estado || {}).wireguard || {};
+    const servicios = [
+        { titulo: "Filtro de paquetes / zonas", sub: `${fmt((n.reglas || []).length)} reglas · política ${n.politica_defecto || "permitir"}`, icon: "filter", on: true, tag: "Operativo" },
+        { titulo: "IPS / DPI", sub: `${fmt((i.firmas || []).length)} firmas · modo ${(i.config || {}).modo || "alertar"}`, icon: "shield", on: !!(i.config || {}).habilitado, tag: (i.config || {}).habilitado ? "Activo" : "Inactivo" },
+        { titulo: "Mitigación DDoS", sub: `límite ${fmt((dd.config || {}).limite_conexiones || 0)} conexiones · ${fmt((dd.estadisticas || {}).bloqueos || 0)} bloqueos`, icon: "zap", on: !!(dd.config || {}).habilitado, tag: (dd.config || {}).habilitado ? "Activo" : "Inactivo" },
+        { titulo: "Filtro web / DNS", sub: `${fmt((wf.estadisticas || {}).bloqueados || 0)} bloqueos web`, icon: "globe", on: !!(wf.config || {}).habilitado, tag: (wf.config || {}).habilitado ? "Activo" : "Inactivo" },
+        { titulo: "Proxy DNS", sub: dn.error || (dn.config ? `${dn.config.host}:${dn.config.puerto} → ${dn.config.servidor}:${dn.config.puerto_servidor}` : "—"), icon: "server", on: dnsActivo, tag: dnsActivo ? "Escuchando" : (dn.error ? "Error" : "Detenido") },
+        { titulo: "NAT en nftables", sub: natSync.motivo || "Sin sincronizar", icon: "refresh", on: !!natSync.activo, tag: natSync.activo ? "Aplicado" : "Degradado" },
+        { titulo: "Reenviador de puertos", sub: `${fmt(fw.activas || 0)} activas de ${fmt(fw.total || 0)} · ${fmt(fw.conexiones || 0)} conexiones`, icon: "send", on: !!fw.corriendo, tag: fw.corriendo ? "Activo" : "Detenido" },
+        { titulo: "WireGuard", sub: wgEst.motivo || "Sin aplicar", icon: "key", on: !!wgEst.aplicado, tag: wgEst.aplicado ? "Activo" : "Detenido" },
+        { titulo: "OpenVPN", sub: ovpnEst.motivo || "Sin aplicar", icon: "lock", on: !!ovpnEst.aplicado, tag: ovpnEst.aplicado ? "Activo" : "Detenido" },
+        { titulo: "IPsec", sub: ipsecEst.motivo || "Sin aplicar", icon: "lock", on: !!ipsecEst.aplicado, tag: ipsecEst.aplicado ? "Activo" : "Detenido" },
+        { titulo: "Auditoría", sub: `${fmt(aud.total || 0)} registros · ${fmt(aud.bloqueados || 0)} bloqueos`, icon: "database", on: true, tag: "Registrando" },
+    ];
+    pintar("ngfw-servicios", infoListHtml(servicios), $("#ngfw-servicios"));
+
+    const conns = ec.conexiones || [];
+    let htmlConn;
+    if (!conns.length) {
+        htmlConn = emptyHtml("globe", "No hay conexiones registradas en la tabla de estado");
+    } else {
+        const filas = conns.map((c) => `
+            <tr>
+                <td><span class="tag t-cyan">${esc((c.protocolo || "").toUpperCase())}</span></td>
+                <td class="col-ip">${esc(c.ip_origen || "—")}${c.puerto_origen ? ":" + esc(c.puerto_origen) : ""}</td>
+                <td class="col-ip">${esc(c.ip_destino || "—")}${c.puerto_destino ? ":" + esc(c.puerto_destino) : ""}</td>
+                <td><span class="badge sev-${c.estado === "established" ? "info" : (c.estado === "invalid" ? "alta" : "baja")}">${esc(c.estado || "new")}</span></td>
+                <td>${esc(c.paquetes ?? 0)} pkts · ${fmtBytes(c.bytes || 0)}</td>
+                <td class="col-time">${esc(c.edad ?? 0)}s</td>
+            </tr>`).join("");
+        htmlConn = `<table class="data-table">
+            <thead><tr><th>Proto</th><th>Origen</th><th>Destino</th><th>Estado</th><th>Tráfico</th><th>Edad</th></tr></thead>
+            <tbody>${filas}</tbody></table>`;
+    }
+    pintar("ngfw-conexiones", htmlConn, $("#ngfw-conexiones"));
+
+    const audItems = (estado.auditoria.items || []).slice(0, 8);
+    pintar("ngfw-resumen-auditoria",
+        audItems.length ? audItems.map(auditoriaCard).join("") : emptyHtml("database", "Sin decisiones registradas todavía"),
+        $("#ngfw-resumen-auditoria"));
+}
+
+/* ------------------------------------------------------------ NGFW reglas */
+function renderNGFWReglas(n) {
+    const reglas = n.reglas || [];
+    if (document.activeElement !== $("#ngfw-politica-defecto")) {
+        const sel = $("#ngfw-politica-defecto");
+        if (sel) sel.value = n.politica_defecto || "permitir";
+    }
+    let html;
+    if (!reglas.length) {
+        html = emptyHtml("filter", "No hay reglas de filtrado configuradas");
+    } else {
+        const filas = reglas.map((r) => {
+            const permitir = r.accion === "permitir";
+            const origen = `${r.ip_origen || "any"}${r.puerto_origen && r.puerto_origen !== "any" ? ":" + r.puerto_origen : ""}`;
+            const destino = `${r.ip_destino || "any"}${r.puerto_destino && r.puerto_destino !== "any" ? ":" + r.puerto_destino : ""}`;
+            return `
+            <tr>
+                <td><strong>${esc(r.nombre)}</strong></td>
+                <td><span class="tag ${permitir ? "t-green" : "t-red"}">${icon(permitir ? "check" : "ban")}${esc(r.accion)}</span></td>
+                <td class="mono">${esc((r.protocolo || "any").toUpperCase())}</td>
+                <td class="mono">${esc(origen)}</td>
+                <td class="mono">${esc(destino)}</td>
+                <td class="mono">${esc((r.zona_origen || "any") + " → " + (r.zona_destino || "any"))}</td>
+                <td>${esc(r.coincidencias ?? 0)}</td>
+                <td><span class="tag ${r.habilitada ? "t-cyan" : "t-muted"}">${r.habilitada ? "Activa" : "Pausada"}</span></td>
+                <td>
+                    <button class="btn btn-small btn-ghost" data-ngfw-regla-toggle="${esc(r.id)}" data-hab="${r.habilitada ? "1" : "0"}">${icon(r.habilitada ? "ban" : "play")}<span>${r.habilitada ? "Pausar" : "Activar"}</span></button>
+                    <button class="btn btn-small btn-ghost" data-ngfw-regla-del="${esc(r.id)}">${icon("trash")}<span>Eliminar</span></button>
+                </td>
+            </tr>`;
+        }).join("");
+        html = `<table class="data-table">
+            <thead><tr><th>Nombre</th><th>Acción</th><th>Proto</th><th>Origen</th><th>Destino</th><th>Zonas</th><th>Hits</th><th>Estado</th><th></th></tr></thead>
+            <tbody>${filas}</tbody></table>`;
+    }
+    pintar("ngfw-reglas-lista", html, $("#ngfw-reglas-lista"));
+}
+
+/* ------------------------------------------------------------ NGFW zonas */
+function renderNGFWZonas(n) {
+    const z = n.zonas || {};
+    const zonas = z.zonas || [];
+    const politicas = z.politicas || {};
+    const nombres = zonas.map((x) => x.nombre);
+    const selO = $("#zona-pol-origen");
+    const selD = $("#zona-pol-destino");
+    if (selO && selD) {
+        const firma = nombres.join("|");
+        if (selO.dataset.firma !== firma) {
+            const prevO = selO.value, prevD = selD.value;
+            selO.innerHTML = nombres.map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
+            selD.innerHTML = nombres.map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
+            if (nombres.includes(prevO)) selO.value = prevO;
+            if (nombres.includes(prevD)) selD.value = prevD;
+            else if (nombres.includes("wan")) selD.value = "wan";
+            selO.dataset.firma = firma;
+        }
+    }
+    const filasZ = zonas.map((x) => `
+        <tr>
+            <td><strong>${esc(x.nombre)}</strong></td>
+            <td>${esc(x.descripcion || "—")}</td>
+            <td class="mono">${esc((x.cidrs || []).join(", "))}</td>
+            <td>${x.vlan != null ? `<span class="tag t-violet">VLAN ${esc(x.vlan)}</span>` : "—"}</td>
+            <td>${x.nombre === "wan" ? '<span class="tag t-muted">Fija</span>' : `<button class="btn btn-small btn-ghost" data-ngfw-zona-del="${esc(x.nombre)}">${icon("trash")}<span>Eliminar</span></button>`}</td>
+        </tr>`).join("");
+    pintar("ngfw-zonas-lista",
+        zonas.length ? `<table class="data-table"><thead><tr><th>Zona</th><th>Descripción</th><th>CIDRs</th><th>VLAN</th><th></th></tr></thead><tbody>${filasZ}</tbody></table>` : emptyHtml("globe", "Sin zonas configuradas"),
+        $("#ngfw-zonas-lista"));
+
+    const claves = Object.keys(politicas).sort();
+    const filasP = claves.map((k) => {
+        const [o, d] = k.split("|");
+        const permitir = politicas[k] === "permitir";
+        return `
+        <tr>
+            <td class="mono">${esc(o)} → ${esc(d)}</td>
+            <td><span class="tag ${permitir ? "t-green" : "t-red"}">${esc(politicas[k])}</span></td>
+            <td><button class="btn btn-small btn-ghost" data-ngfw-pol-reset="${esc(o)}|${esc(d)}">${icon("refresh")}<span>Heredar</span></button></td>
+        </tr>`;
+    }).join("");
+    pintar("ngfw-politicas-lista",
+        claves.length ? `<table class="data-table"><thead><tr><th>Política explícita</th><th>Acción</th><th></th></tr></thead><tbody>${filasP}</tbody></table>` : emptyHtml("filter", "Sin políticas explícitas; se aplican las predeterminadas"),
+        $("#ngfw-politicas-lista"));
+}
+
+/* ------------------------------------------------------------ NGFW apps */
+function renderNGFWApps(n) {
+    const apps = n.apps || {};
+    const catalogo = apps.catalogo || {};
+    const categorias = apps.categorias || {};
+    const reglas = apps.reglas || [];
+    const sel = $("#app-objetivo");
+    if (sel) {
+        const firma = JSON.stringify(catalogo) + JSON.stringify(categorias) + (sel.dataset.firma || "");
+        const deseada = JSON.stringify(catalogo) + JSON.stringify(categorias);
+        if ((sel.dataset.firma || "") !== deseada) {
+            const prev = sel.value;
+            const opts = [`<option value="*">Todas las aplicaciones (*)</option>`];
+            Object.keys(categorias).forEach((c) => opts.push(`<option value="categoria:${esc(c)}">Categoría: ${esc(categorias[c])}</option>`));
+            Object.keys(catalogo).forEach((id) => {
+                const a = catalogo[id] || {};
+                opts.push(`<option value="${esc(id)}">${esc(a.nombre || id)} (${esc(a.categoria || "app")})</option>`);
+            });
+            sel.innerHTML = opts.join("");
+            if (prev && Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
+            sel.dataset.firma = deseada;
+        }
+    }
+    let htmlReglas;
+    if (!reglas.length) {
+        htmlReglas = emptyHtml("filter", "Sin reglas de aplicaciones L7");
+    } else {
+        const filas = reglas.map((r) => `
+            <tr>
+                <td class="mono">${esc(r.objetivo)}</td>
+                <td><span class="tag ${r.accion === "permitir" ? "t-green" : "t-red"}">${esc(r.accion)}</span></td>
+                <td>${esc(r.coincidencias ?? 0)}</td>
+                <td><button class="btn btn-small btn-ghost" data-ngfw-app-del="${esc(r.id)}">${icon("trash")}<span>Eliminar</span></button></td>
+            </tr>`).join("");
+        htmlReglas = `<table class="data-table"><thead><tr><th>Objetivo</th><th>Acción</th><th>Coincidencias</th><th></th></tr></thead><tbody>${filas}</tbody></table>`;
+    }
+    pintar("ngfw-apps-lista", htmlReglas, $("#ngfw-apps-lista"));
+
+    const catHtml = Object.keys(catalogo).map((id) => {
+        const a = catalogo[id] || {};
+        return `<div class="threat-item">
+            <div class="threat-top">
+                <span class="tag t-violet">${icon("filter")}${esc(a.nombre || id)}</span>
+                <span class="tag t-muted">${esc(a.categoria || "")}</span>
+                <span class="threat-time mono">${esc(id)}</span>
+            </div>
+            <div class="threat-msg">${esc(a.descripcion || "")}</div>
+        </div>`;
+    }).join("");
+    pintar("ngfw-apps-catalogo", catHtml || emptyHtml("filter", "Sin aplicaciones"), $("#ngfw-apps-catalogo"));
+
+    const firmas = ((n.dpi || {}).firmas) || [];
+    const firHtml = firmas.map((f) => `
+        <div class="threat-item">
+            <div class="threat-top">
+                <span class="tag t-cyan">${icon("terminal")}${esc(f.nombre || f.id)}</span>
+                <span class="badge sev-${esc(f.severidad || "info")}">${esc(sevLabel(f.severidad))}</span>
+                <span class="threat-time mono">${esc(f.categoria || "")}</span>
+            </div>
+            <div class="threat-msg">${esc(f.descripcion || "")}</div>
+        </div>`).join("");
+    pintar("ngfw-dpi-firmas", firHtml || emptyHtml("terminal", "Sin firmas DPI"), $("#ngfw-dpi-firmas"));
+}
+
+/* ------------------------------------------------------------ NGFW IPS */
+function renderNGFWIPS(n) {
+    const d = n.ips || {};
+    const st = d.estadisticas || {};
+    const stats = [
+        { label: "Detecciones", value: st.detecciones || 0, icon: "alert", c: "var(--warning)", sub: "payloads sospechosos" },
+        { label: "Bloqueos IPS", value: st.bloqueos || 0, icon: "ban", c: "var(--danger)", sub: "modo bloquear" },
+        { label: "Alertas", value: st.alertar || 0, icon: "zap", c: "var(--orange)", sub: "modo alertar" },
+        { label: "Firmas activas", valor: `${fmt((d.firmas || []).filter((f) => f.habilitada).length)} / ${fmt((d.firmas || []).length)}`, icon: "filter", c: "var(--cyan)", sub: "catálogo IPS" },
+    ];
+    pintar("ngfw-ips-stats", miniStatsHtml(stats), $("#ngfw-ips-stats"));
+    const ultimas = d.ultimas || [];
+    const html = ultimas.length ? ultimas.map((u) => `
+        <div class="threat-item sev-${esc(u.severidad || "info")}">
+            <div class="threat-top">
+                <span class="badge sev-${esc(u.severidad || "info")}">${esc(sevLabel(u.severidad))}</span>
+                <span class="tag t-red">${icon("filter")}${esc(u.nombre || u.firma || "Firma")}</span>
+                <span class="threat-time">${esc(u.hora || "")}</span>
+            </div>
+            <div class="threat-title">${icon("globe")}${esc(u.ip || "—")} <span class="mono" style="color:var(--muted)">→ ${esc(u.puerto ?? "—")}/tcp</span></div>
+            <div class="threat-msg">${esc(u.categoria || "")} · ${u.bloqueado ? "Bloqueado" : "Permitido (alerta)"}${u.dominio ? " · " + esc(u.dominio) : ""}</div>
+        </div>`).join("") : emptyHtml("filter", "Sin detecciones IPS todavía");
+    pintar("ngfw-ips-ultimas", html, $("#ngfw-ips-ultimas"));
+}
+
+/* ------------------------------------------------------------ NGFW Web/DNS */
+function renderNGFWWebDNS(n) {
+    const wf = n.webfilter || {};
+    const cfg = wf.config || {};
+    const st = wf.estadisticas || {};
+    const dns = n.dnsproxy || {};
+    const dcfg = dns.config || {};
+    const dst = dns.estadisticas || {};
+    const chips = (lista, valores) => {
+        const items = valores || [];
+        if (!items.length) return '<span class="muted-text">Vacía</span>';
+        return items.map((dom) => `<button type="button" class="domain-chip" data-web-del="${esc(dom)}" data-web-lista="${esc(lista)}" title="Eliminar">${esc(dom)} ×</button>`).join("");
+    };
+    pintar("web-dominios-bloqueados", chips("bloqueados", cfg.dominios_bloqueados), $("#web-dominios-bloqueados"));
+    pintar("web-dominios-permitidos", chips("permitidos", cfg.dominios_permitidos), $("#web-dominios-permitidos"));
+    const stats = [
+        { label: "Consultas web", value: st.consultas || 0, icon: "globe", c: "var(--accent)", sub: `${fmt(st.permitidos || 0)} permitidas` },
+        { label: "Bloqueos web", value: st.bloqueados || 0, icon: "ban", c: "var(--danger)", sub: "por categoría o lista" },
+        { label: "Consultas DNS", value: dst.consultas || 0, icon: "server", c: "var(--cyan)", sub: `${fmt(dst.bloqueadas || 0)} bloqueadas` },
+        { label: "DNS reenviadas", value: dst.reenviadas || 0, icon: "send", c: "var(--green)", sub: `${fmt(dst.errores || 0)} errores` },
+    ];
+    pintar("ngfw-web-stats", miniStatsHtml(stats), $("#ngfw-web-stats"));
+    pintar("ngfw-dns-estado", infoListHtml([
+        { titulo: "Proxy DNS", sub: dns.error || `Escucha ${dcfg.host || "127.0.0.1"}:${dcfg.puerto || 5353} → ${dcfg.servidor || "1.1.1.1"}:${dcfg.puerto_servidor || 53}`, icon: "server", on: !!dns.activo, tag: dns.activo ? "Escuchando" : (dns.error ? "Error" : "Detenido") },
+        { titulo: "Reglas de filtrado web", sub: Object.values((wf.catalogo || {})).filter((c) => c.activa).map((c) => c.titulo).join(", ") || "Ninguna categoría activa", icon: "filter", on: !!cfg.habilitado, tag: cfg.habilitado ? "Activo" : "Inactivo" },
+    ]), $("#ngfw-dns-estado"));
+    const ultimas = dns.ultimas || [];
+    const htmlUlt = ultimas.length ? ultimas.map((u) => `
+        <div class="threat-item">
+            <div class="threat-top">
+                <span class="tag ${u.bloqueado ? "t-red" : "t-green"}">${icon(u.bloqueado ? "ban" : "check")}${u.bloqueado ? "Bloqueado" : "Permitido"}</span>
+                <span class="tag t-muted">${esc(u.cliente || "")}</span>
+                <span class="threat-time">${esc(u.hora || "")}</span>
+            </div>
+            <div class="threat-title mono">${esc(u.dominio || "—")}</div>
+            <div class="threat-msg">${esc(u.categoria || "sin categoría")}</div>
+        </div>`).join("") : emptyHtml("globe", "Sin consultas DNS todavía");
+    pintar("ngfw-dns-ultimas", htmlUlt, $("#ngfw-dns-ultimas"));
+}
+
+/* ------------------------------------------------------------ NGFW NAT */
+function renderNGFWNAT(n) {
+    const natD = n.nat || {};
+    const cfg = natD.config || {};
+    const sync = natD.sincronizacion || {};
+    const fw = n.forward || {};
+    switchVisual("sw-nat-habilitado", cfg.habilitado);
+    switchVisual("sw-nat-reenviador", cfg.reenviador);
+    pintar("ngfw-nat-estado", infoListHtml([
+        { titulo: "Sincronización nftables", sub: `${sync.motivo || "Sin sincronizar"} · ${fmt(sync.reglas || 0)} reglas${sync.ultima ? " · " + sync.ultima : ""}`, icon: "refresh", on: !!sync.activo, tag: sync.activo ? "Aplicado" : "Degradado" },
+        { titulo: "Reenviador de puertos", sub: `${fmt(fw.activas || 0)} activas · ${fmt(fw.conexiones || 0)} conexiones · ${fmtBytes(fw.bytes_enviados || 0)} enviados / ${fmtBytes(fw.bytes_recibidos || 0)} recibidos`, icon: "send", on: !!fw.corriendo, tag: fw.corriendo ? "Activo" : "Detenido" },
+    ]), $("#ngfw-nat-estado"));
+    const snats = natD.snat || [];
+    const filasS = snats.map((r) => `
+        <tr>
+            <td><strong>${esc(r.nombre || "—")}</strong></td>
+            <td class="mono">${esc(r.cidr_origen || "—")}</td>
+            <td><span class="tag t-cyan">${esc(r.tipo || "masquerade")}</span></td>
+            <td class="mono">${esc(r.ip_salida || "—")}${r.interfaz ? " · " + esc(r.interfaz) : ""}</td>
+            <td><button class="btn btn-small btn-ghost" data-ngfw-snat-del="${esc(r.id)}">${icon("trash")}<span>Eliminar</span></button></td>
+        </tr>`).join("");
+    pintar("ngfw-snat-lista",
+        snats.length ? `<table class="data-table"><thead><tr><th>Nombre</th><th>CIDR origen</th><th>Tipo</th><th>Salida</th><th></th></tr></thead><tbody>${filasS}</tbody></table>` : emptyHtml("globe", "Sin reglas SNAT"),
+        $("#ngfw-snat-lista"));
+    const pfs = natD.port_forwards || [];
+    const filasP = pfs.map((r) => `
+        <tr>
+            <td><strong>${esc(r.nombre || "—")}</strong></td>
+            <td class="mono">${esc((r.protocolo || "tcp").toUpperCase())}</td>
+            <td class="mono">${esc(r.ip_externa || "0.0.0.0")}:${esc(r.puerto_externo)}</td>
+            <td class="mono">${esc(r.ip_interna)}:${esc(r.puerto_interno)}</td>
+            <td><button class="btn btn-small btn-ghost" data-ngfw-pf-del="${esc(r.id)}">${icon("trash")}<span>Eliminar</span></button></td>
+        </tr>`).join("");
+    pintar("ngfw-pf-lista",
+        pfs.length ? `<table class="data-table"><thead><tr><th>Nombre</th><th>Proto</th><th>Externo</th><th>Interno</th><th></th></tr></thead><tbody>${filasP}</tbody></table>` : emptyHtml("send", "Sin redirecciones de puerto"),
+        $("#ngfw-pf-lista"));
+}
+
+/* ------------------------------------------------------------ NGFW VPN */
+function renderNGFWVPN(n) {
+    const vp = n.vpn || {};
+    const cfg = vp.config || {};
+    const wg = cfg.wireguard || {};
+    const est = vp.estado || {};
+    const marcar = (id, st) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const ok = !!(st && st.aplicado);
+        el.className = `tag ${ok ? "t-green" : "t-muted"}`;
+        el.textContent = ok ? "Activo" : ((st && st.motivo) || "Detenido");
+        el.title = (st && st.motivo) || "";
+    };
+    marcar("vpn-wg-estado", est.wireguard);
+    marcar("vpn-ovpn-estado", est.openvpn);
+    marcar("vpn-ipsec-estado", est.ipsec);
+    if (document.activeElement !== $("#wg-clave-privada")) {
+        const inp = $("#wg-clave-privada");
+        if (inp) {
+            inp.value = "";
+            inp.placeholder = wg.clave_privada_configurada ? "•••••••• (se mantiene la actual)" : "Pega o genera una clave privada";
+        }
+    }
+    const peers = wg.peers || [];
+    const filasP = peers.map((p) => `
+        <tr>
+            <td><strong>${esc(p.nombre || "peer")}</strong></td>
+            <td class="mono">${esc(p.clave_publica || "")}</td>
+            <td class="mono">${esc(p.ip_permitida || "")}</td>
+            <td class="mono">${esc(p.preshared_key || "—")}</td>
+            <td><button class="btn btn-small btn-ghost" data-vpn-peer-del="${esc(p.id)}">${icon("trash")}<span>Eliminar</span></button></td>
+        </tr>`).join("");
+    pintar("ngfw-wg-peers",
+        peers.length ? `<table class="data-table"><thead><tr><th>Nombre</th><th>Clave pública</th><th>IP permitida</th><th>PSK</th><th></th></tr></thead><tbody>${filasP}</tbody></table>` : emptyHtml("key", "Sin peers configurados"),
+        $("#ngfw-wg-peers"));
+    const rt = vp.wireguard_runtime || {};
+    const rtPeers = rt.peers || [];
+    const items = [
+        { titulo: "Estado WireGuard", sub: rt.motivo || "—", icon: "key", on: !!rt.activo, tag: rt.activo ? "Activo" : "Inactivo" },
+        { titulo: "Herramientas del sistema", sub: Object.entries(vp.herramientas || {}).map(([k, v]) => `${k}: ${v ? "sí" : "no"}`).join(" · "), icon: "server", on: true, tag: "Detectadas" },
+    ];
+    rtPeers.forEach((p) => items.push({ titulo: p.endpoint || "Peer WireGuard", sub: `Handshake: ${p.ultimo_handshake || "—"} · RX ${fmtBytes(p.recibido || 0)} · TX ${fmtBytes(p.enviado || 0)}`, icon: "activity", on: true, tag: "Peer" }));
+    pintar("ngfw-wg-runtime", infoListHtml(items), $("#ngfw-wg-runtime"));
+    const configs = vp.configs || {};
+    const bloque = (titulo, texto) => `
+        <div class="vpn-config">
+            <div class="card-head"><div><h3>${esc(titulo)}</h3></div></div>
+            <pre class="code-block">${esc(texto || "—")}</pre>
+        </div>`;
+    pintar("ngfw-vpn-configs",
+        bloque("WireGuard", configs.wireguard) + bloque("OpenVPN", configs.openvpn) + bloque("IPsec", configs.ipsec),
+        $("#ngfw-vpn-configs"));
+}
+
+/* ------------------------------------------------------------ NGFW formularios */
+function rellenarFormulariosNGFW(n) {
+    const nIps = n.ips || {};
+    const ipsCfg = nIps.config || {};
+    const ipsCats = nIps.categorias || {};
+    const ipsFirmas = nIps.firmas || [];
+    switchVisual("sw-ips-habilitado", ipsCfg.habilitado);
+    setSelectVal("ips-modo", ipsCfg.modo || "alertar");
+    setSelectVal("ips-severidad", ipsCfg.severidad_minima || "alta");
+    setVal("ips-duracion", ipsCfg.duracion_bloqueo ?? 1800);
+    const activasIps = ipsCfg.categorias || {};
+    pintar("ips-categorias", Object.keys(ipsCats).map((c) => `
+        <label class="check-item"><input type="checkbox" name="ips-cat" value="${esc(c)}" ${activasIps[c] ? "checked" : ""}><span>${esc(ipsCats[c])}</span></label>`).join(""), $("#ips-categorias"));
+    const filasFirmas = ipsFirmas.map((f) => `
+        <tr>
+            <td><label class="check-item"><input type="checkbox" data-ips-firma="${esc(f.id)}" ${f.habilitada ? "checked" : ""}><span class="mono">${esc(f.id)}</span></label></td>
+            <td>${esc(f.nombre || "")}</td>
+            <td><span class="tag t-muted">${esc(f.categoria || "")}</span></td>
+            <td><span class="badge sev-${esc(f.severidad || "info")}">${esc(sevLabel(f.severidad))}</span></td>
+            <td>${esc(f.descripcion || "")}</td>
+        </tr>`).join("");
+    pintar("ngfw-ips-firmas",
+        ipsFirmas.length ? `<table class="data-table"><thead><tr><th>Activa</th><th>Firma</th><th>Categoría</th><th>Severidad</th><th>Descripción</th></tr></thead><tbody>${filasFirmas}</tbody></table>` : emptyHtml("filter", "Sin firmas IPS"),
+        $("#ngfw-ips-firmas"));
+
+    const wf = n.webfilter || {};
+    const wfCfg = wf.config || {};
+    const wfCat = wf.catalogo || {};
+    switchVisual("sw-webfilter-habilitado", wfCfg.habilitado);
+    pintar("web-categorias", Object.keys(wfCat).map((c) => {
+        const info = wfCat[c] || {};
+        return `<label class="check-item" title="${esc(info.descripcion || "")}"><input type="checkbox" name="web-cat" value="${esc(c)}" ${info.activa ? "checked" : ""}><span>${esc(info.titulo || c)}</span></label>`;
+    }).join(""), $("#web-categorias"));
+
+    const dns = n.dnsproxy || {};
+    const dcfg = dns.config || {};
+    switchVisual("sw-dnsproxy-activo", dcfg.activo);
+    setVal("dns-host", dcfg.host || "127.0.0.1");
+    setVal("dns-puerto", dcfg.puerto ?? 5353);
+    setVal("dns-servidor", dcfg.servidor || "1.1.1.1");
+    setVal("dns-puerto-servidor", dcfg.puerto_servidor ?? 53);
+
+    renderNGFWNAT(n);
+
+    const vp = n.vpn || {};
+    const vcfg = vp.config || {};
+    const wg = vcfg.wireguard || {};
+    const ov = vcfg.openvpn || {};
+    const ip = vcfg.ipsec || {};
+    setVal("wg-interfaz", wg.interfaz || "wg-nocturnet");
+    setVal("wg-puerto", wg.puerto ?? 51820);
+    setVal("wg-direccion", wg.direccion || "10.66.66.1/24");
+    setVal("wg-endpoint", wg.endpoint || "");
+    setVal("wg-dns", wg.dns || "1.1.1.1");
+    setVal("wg-mtu", wg.mtu ?? 1420);
+    setVal("wg-clave-publica", wg.clave_publica || "");
+    setVal("ovpn-puerto", ov.puerto ?? 1194);
+    setSelectVal("ovpn-protocolo", ov.protocolo || "udp");
+    setVal("ovpn-subred", ov.subred || "10.8.0.0/24");
+    setSelectVal("ovpn-cifrado", ov.cifrado || "AES-256-GCM");
+    setVal("ovpn-ca", ov.ca || "");
+    setVal("ovpn-cert", ov.certificado || "");
+    setVal("ovpn-key", ov.clave_certificado || "");
+    setVal("ovpn-dh", ov.dh || "");
+    setVal("ovpn-extra", ov.extra || "");
+    setVal("ipsec-gateway", ip.gateway || "");
+    setVal("ipsec-local", ip.subred_local || "192.168.0.0/16");
+    setVal("ipsec-remota", ip.subred_remota || "10.0.0.0/8");
+    setVal("ipsec-propuesta", ip.propuesta || "aes256-sha256-modp2048");
+    setVal("ipsec-interfaz", ip.interfaz || "wan");
+    const psk = $("#ipsec-psk");
+    if (psk && document.activeElement !== psk) {
+        psk.value = "";
+        psk.placeholder = ip.psk_configurada ? "•••••••• (se mantiene la actual)" : "Clave precompartida";
+    }
+    estado.ngfwForms = true;
+}
+
+/* ------------------------------------------------------------ NGFW auditoría */
+function renderNGFWAuditoriaStats(n) {
+    if (!n) return;
+    const a = n.auditoria || {};
+    const stats = [
+        { label: "Registros", value: a.total || 0, icon: "database", c: "var(--accent)", sub: `máx. ${fmt(a.maximo || 0)}` },
+        { label: "Permitidos", value: a.permitidos || 0, icon: "check", c: "var(--green)", sub: "tráfico aceptado" },
+        { label: "Bloqueados", value: a.bloqueados || 0, icon: "ban", c: "var(--danger)", sub: "tráfico denegado" },
+        { label: "Etapas", value: Object.keys(a.por_etapa || {}).length, icon: "filter", c: "var(--cyan)", sub: "módulos con decisiones" },
+    ];
+    pintar("ngfw-auditoria-stats", miniStatsHtml(stats), $("#ngfw-auditoria-stats"));
+}
+
+function renderNGFWAuditoria() {
+    const a = estado.auditoria;
+    const items = a.items || [];
+    let html;
+    if (!items.length) {
+        html = emptyHtml("database", "Sin registros de auditoría para estos filtros");
+    } else {
+        const filas = items.map((r) => {
+            const ok = r.accion === "permitir";
+            return `
+            <tr>
+                <td class="col-time">${esc(r.hora || "")}</td>
+                <td><span class="tag ${ok ? "t-green" : "t-red"}">${esc(r.accion || "")}</span></td>
+                <td><span class="tag t-muted">${esc(r.etapa || "")}</span></td>
+                <td class="col-ip">${esc(r.ip_origen || "—")}${r.puerto_origen ? ":" + esc(r.puerto_origen) : ""}</td>
+                <td class="col-ip">${esc(r.ip_destino || "—")}${r.puerto_destino ? ":" + esc(r.puerto_destino) : ""}</td>
+                <td class="mono">${esc((r.zona_origen || "—") + " → " + (r.zona_destino || "—"))}</td>
+                <td class="mono">${esc(r.aplicacion || "—")}${r.dominio ? " · " + esc(r.dominio) : ""}</td>
+                <td class="col-msg">${esc(r.motivo || "—")}${r.regla ? " (" + esc(r.regla) + ")" : ""}</td>
+            </tr>`;
+        }).join("");
+        html = `<table class="data-table">
+            <thead><tr><th>Hora</th><th>Acción</th><th>Etapa</th><th>Origen</th><th>Destino</th><th>Zonas</th><th>App/Dominio</th><th>Motivo</th></tr></thead>
+            <tbody>${filas}</tbody></table>`;
+    }
+    pintar("ngfw-auditoria-" + a.rev, html, $("#ngfw-auditoria-lista"));
+    const foot = $("#footer-auditoria");
+    if (foot) {
+        const mas = a.items.length < a.total
+            ? `<button class="btn btn-small btn-ghost" type="button" data-aud-mas="1">${icon("refresh")}<span>Cargar más</span></button>`
+            : "";
+        const htmlFoot = `<span class="list-count">Mostrando ${fmt(a.items.length)} de ${fmt(a.total)}</span>${mas}`;
+        pintar("aud-footer-" + a.rev, htmlFoot, foot);
+    }
+    const exp = $("#btn-auditoria-export");
+    if (exp) {
+        const p = new URLSearchParams();
+        if (a.filtros.accion) p.set("accion", a.filtros.accion);
+        if (a.filtros.etapa) p.set("etapa", a.filtros.etapa);
+        if (a.filtros.q) p.set("q", a.filtros.q);
+        const qs = p.toString();
+        exp.href = "/api/auditoria/export" + (qs ? "?" + qs : "");
+    }
+}
+
+async function cargarAuditoria(acumular = false) {
+    const a = estado.auditoria;
+    if (a.cargando) return;
+    a.cargando = true;
+    if (acumular) a.mostrar += 100;
+    else a.mostrar = Math.max(a.mostrar, 100);
+    try {
+        const p = new URLSearchParams();
+        if (a.filtros.accion) p.set("accion", a.filtros.accion);
+        if (a.filtros.etapa) p.set("etapa", a.filtros.etapa);
+        if (a.filtros.q) p.set("q", a.filtros.q);
+        p.set("limite", String(a.mostrar));
+        const data = await api("/api/auditoria?" + p.toString());
+        a.items = data.auditoria || [];
+        a.total = Number(data.total || 0);
+        a.rev += 1;
+        renderNGFWAuditoria();
+        if (estado.ngfw) renderNGFWResumen(estado.ngfw);
+    } catch (e) {
+        toast(e.message || "No se pudo cargar la auditoría", "error");
+    } finally {
+        a.cargando = false;
+    }
+}
+
+function renderNGFW(forceForms = false) {
+    const n = estado.ngfw;
+    if (!n) return;
+    renderNGFWResumen(n);
+    renderNGFWReglas(n);
+    renderNGFWZonas(n);
+    renderNGFWApps(n);
+    renderNGFWIPS(n);
+    renderNGFWWebDNS(n);
+    renderNGFWVPN(n);
+    renderNGFWAuditoriaStats(n);
+    if (forceForms || !estado.ngfwForms) rellenarFormulariosNGFW(n);
+    renderNGFWAuditoria();
+}
+
+async function refrescarNGFW(forceForms = false) {
+    if (estado.ngfwCargando) return;
+    estado.ngfwCargando = true;
+    try {
+        const data = await api("/api/ngfw");
+        estado.ngfw = data.ngfw;
+        renderNGFW(forceForms);
+    } catch (e) {
+        // Sin mensajes de estado: se reintenta en el siguiente ciclo.
+    } finally {
+        estado.ngfwCargando = false;
+    }
+}
+
+function abrirTabNGFW(tab) {
+    if (!tab) return;
+    estado.ngfwTab = tab;
+    $$("#ngfw-tabs button").forEach((b) => b.classList.toggle("active", b.dataset.ngfwTab === tab));
+    $$(".ngfw-panel").forEach((p) => p.classList.toggle("active", p.id === "ngfw-tab-" + tab));
+    if (tab === "auditoria") cargarAuditoria(false);
+    if (tab === "simulador") {
+        const el = $("#sim-payload");
+        if (el && !el.value) el.value = "GET / HTTP/1.1\nHost: ejemplo.test\n\n";
+    }
+}
+
+/* ------------------------------------------------------------ acciones NGFW/Discord */
+async function accionNGFW(clave, fn) {
+    return accion("ngfw-" + clave, async () => {
+        const res = await fn();
+        if (res && res.aviso) toast(res.aviso, "info");
+    });
+}
+
+function valorNumero(id) {
+    const v = valor(id);
+    if (v === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : v;
+}
+
+function enlazarEventosDiscord() {
+    const vista = $("#view-discord");
+    if (!vista) return;
+    $("#sw-discord-activo").addEventListener("click", () => toggleSwitch("sw-discord-activo"));
+
+    $("#form-discord").addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const body = {
+            activo: switchLeer("sw-discord-activo"),
+            severidad_minima: valor("discord-severidad"),
+            nombre: valor("discord-nombre") || "Nocturnet",
+        };
+        const webhook = valor("discord-webhook");
+        if (webhook) body.webhook = webhook;
+        accion("discord-guardar", async () => {
+            const res = await post("/api/discord", body);
+            renderDiscord(res.discord, true);
+            toast("Configuración de Discord guardada");
+            await refrescarDiscord(true);
+        });
+    });
+
+    $("#btn-discord-probar").addEventListener("click", () => {
+        const boton = $("#btn-discord-probar");
+        accion("discord-probar", async () => {
+            boton.disabled = true;
+            try {
+                const body = { mensaje: valor("discord-mensaje") || undefined };
+                const webhook = valor("discord-webhook");
+                if (webhook) body.webhook = webhook;
+                await post("/api/discord/probar", body);
+                toast("Mensaje de prueba enviado a Discord");
+                await refrescarDiscord(false);
+            } finally {
+                boton.disabled = false;
+            }
+        });
+    });
+}
+
+function enlazarEventosNGFW() {
+    const vista = $("#view-ngfw");
+    if (!vista) return;
+
+    $("#ngfw-tabs").addEventListener("click", (ev) => {
+        const btn = ev.target.closest("button[data-ngfw-tab]");
+        if (btn) abrirTabNGFW(btn.dataset.ngfwTab);
+    });
+
+    const switches = {
+        "sw-ips-habilitado": "sw-ips-habilitado",
+        "sw-webfilter-habilitado": "sw-webfilter-habilitado",
+        "sw-dnsproxy-activo": "sw-dnsproxy-activo",
+        "sw-nat-habilitado": "sw-nat-habilitado",
+        "sw-nat-reenviador": "sw-nat-reenviador",
+    };
+    Object.keys(switches).forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener("click", () => toggleSwitch(id));
+    });
+
+    vista.addEventListener("click", (ev) => {
+        const t = ev.target;
+        const reglaToggle = t.closest("[data-ngfw-regla-toggle]");
+        if (reglaToggle) {
+            const id = Number(reglaToggle.dataset.ngfwReglaToggle);
+            const habilitada = reglaToggle.dataset.hab !== "1";
+            accionNGFW("regla-toggle", async () => {
+                await post("/api/ngfw/reglas/actualizar", { id, habilitada });
+                toast(habilitada ? "Regla activada" : "Regla pausada");
+                await refrescarNGFW(false);
+            });
+            return;
+        }
+        const reglaDel = t.closest("[data-ngfw-regla-del]");
+        if (reglaDel) {
+            if (!confirm("¿Eliminar esta regla de filtrado?")) return;
+            accionNGFW("regla-del", async () => {
+                await post("/api/ngfw/reglas/eliminar", { id: Number(reglaDel.dataset.ngfwReglaDel) });
+                toast("Regla eliminada");
+                await refrescarNGFW(false);
+            });
+            return;
+        }
+        const zonaDel = t.closest("[data-ngfw-zona-del]");
+        if (zonaDel) {
+            if (!confirm(`¿Eliminar la zona ${zonaDel.dataset.ngfwZonaDel}?`)) return;
+            accionNGFW("zona-del", async () => {
+                await post("/api/ngfw/zonas/eliminar", { nombre: zonaDel.dataset.ngfwZonaDel });
+                toast("Zona eliminada");
+                await refrescarNGFW(false);
+            });
+            return;
+        }
+        const polReset = t.closest("[data-ngfw-pol-reset]");
+        if (polReset) {
+            const [origen, destino] = polReset.dataset.ngfwPolReset.split("|");
+            accionNGFW("pol-reset", async () => {
+                await post("/api/ngfw/zonas/politica", { origen, destino, accion: "heredar" });
+                toast("Política restablecida");
+                await refrescarNGFW(false);
+            });
+            return;
+        }
+        const appDel = t.closest("[data-ngfw-app-del]");
+        if (appDel) {
+            if (!confirm("¿Eliminar esta regla de aplicación?")) return;
+            accionNGFW("app-del", async () => {
+                await post("/api/ngfw/apps/eliminar", { id: Number(appDel.dataset.ngfwAppDel) });
+                toast("Regla de aplicación eliminada");
+                await refrescarNGFW(false);
+            });
+            return;
+        }
+        const webDel = t.closest("[data-web-del]");
+        if (webDel) {
+            accionNGFW("web-del", async () => {
+                await post("/api/ngfw/webfilter/dominio", {
+                    dominio: webDel.dataset.webDel,
+                    lista: webDel.dataset.webLista,
+                    accion: "eliminar",
+                });
+                toast("Dominio eliminado");
+                await refrescarNGFW(true);
+            });
+            return;
+        }
+        const snatDel = t.closest("[data-ngfw-snat-del]");
+        if (snatDel) {
+            accionNGFW("snat-del", async () => {
+                await post("/api/ngfw/nat/snat/eliminar", { id: Number(snatDel.dataset.ngfwSnatDel) });
+                toast("Regla SNAT eliminada");
+                await refrescarNGFW(false);
+            });
+            return;
+        }
+        const pfDel = t.closest("[data-ngfw-pf-del]");
+        if (pfDel) {
+            accionNGFW("pf-del", async () => {
+                await post("/api/ngfw/nat/portforward/eliminar", { id: Number(pfDel.dataset.ngfwPfDel) });
+                toast("Redirección eliminada");
+                await refrescarNGFW(false);
+            });
+            return;
+        }
+        const vpnPeerDel = t.closest("[data-vpn-peer-del]");
+        if (vpnPeerDel) {
+            accionNGFW("peer-del", async () => {
+                await post("/api/ngfw/vpn/peer/eliminar", { id: Number(vpnPeerDel.dataset.vpnPeerDel) });
+                toast("Peer eliminado");
+                await refrescarNGFW(true);
+            });
+            return;
+        }
+        if (t.closest("[data-aud-mas]")) {
+            cargarAuditoria(true);
+            return;
+        }
+        if (t.closest("#btn-estado-limpiar")) {
+            accionNGFW("estado-limpiar", async () => {
+                await post("/api/ngfw/estado/limpiar", {});
+                toast("Tabla de conexiones vaciada");
+                await refrescarNGFW(false);
+            });
+            return;
+        }
+        if (t.closest("#btn-ips-reset")) {
+            accionNGFW("ips-reset", async () => {
+                await post("/api/ngfw/ips/reset", {});
+                toast("Estadísticas IPS reiniciadas");
+                await refrescarNGFW(false);
+            });
+            return;
+        }
+        if (t.closest("#btn-usuario-ngfw")) return;
+        if (t.closest("#btn-nat-sync")) {
+            accionNGFW("nat-sync", async () => {
+                const res = await post("/api/ngfw/nat/sincronizar", {});
+                toast((res.sincronizacion && res.sincronizacion.motivo) || "NAT sincronizado");
+                await refrescarNGFW(false);
+            });
+            return;
+        }
+        if (t.closest("#btn-nat-limpiar")) {
+            accionNGFW("nat-limpiar", async () => {
+                const res = await post("/api/ngfw/nat/limpiar", {});
+                toast((res.sincronizacion && res.sincronizacion.motivo) || "Reglas retiradas");
+                await refrescarNGFW(false);
+            });
+            return;
+        }
+        const fwAccion = [
+            ["#btn-forward-iniciar", "/api/ngfw/forward/iniciar", "Reenviador iniciado"],
+            ["#btn-forward-detener", "/api/ngfw/forward/detener", "Reenviador detenido"],
+            ["#btn-forward-reiniciar", "/api/ngfw/forward/reiniciar", "Reenviador reiniciado"],
+        ].find(([sel]) => t.closest(sel));
+        if (fwAccion) {
+            accionNGFW("forward-" + fwAccion[1], async () => {
+                await post(fwAccion[1], {});
+                toast(fwAccion[2]);
+                await refrescarNGFW(false);
+            });
+            return;
+        }
+        if (t.closest("#btn-wg-generar")) {
+            accionNGFW("wg-generar", async () => {
+                const res = await post("/api/ngfw/vpn/claves", {});
+                const claves = res.claves || {};
+                setVal("wg-clave-privada", claves.clave_privada || "");
+                setVal("wg-clave-publica", claves.clave_publica || "");
+                toast("Claves WireGuard generadas; pulsa Guardar WireGuard");
+            });
+            return;
+        }
+        const vpnAccion = [
+            ["#btn-wg-aplicar", "/api/ngfw/vpn/aplicar", "wireguard", "WireGuard"],
+            ["#btn-wg-detener", "/api/ngfw/vpn/detener", "wireguard", "WireGuard"],
+            ["#btn-ovpn-aplicar", "/api/ngfw/vpn/aplicar", "openvpn", "OpenVPN"],
+            ["#btn-ovpn-detener", "/api/ngfw/vpn/detener", "openvpn", "OpenVPN"],
+            ["#btn-ipsec-aplicar", "/api/ngfw/vpn/aplicar", "ipsec", "IPsec"],
+            ["#btn-ipsec-detener", "/api/ngfw/vpn/detener", "ipsec", "IPsec"],
+        ].find(([sel]) => t.closest(sel));
+        if (vpnAccion) {
+            const [sel, ruta, seccion, nombre] = vpnAccion;
+            accionNGFW("vpn-" + sel, async () => {
+                const res = await post(ruta, { seccion });
+                const st = ((res.vpn || {}).estado || {})[seccion] || {};
+                toast(`${nombre}: ${st.motivo || (st.aplicado ? "aplicado" : "detenido")}`);
+                await refrescarNGFW(false);
+            });
+            return;
+        }
+        if (t.closest("#btn-auditoria-limpiar")) {
+            if (!confirm("¿Eliminar todos los registros de auditoría?")) return;
+            accionNGFW("aud-limpiar", async () => {
+                await post("/api/ngfw/auditoria/limpiar", {});
+                estado.auditoria.items = [];
+                estado.auditoria.total = 0;
+                toast("Auditoría limpiada");
+                await refrescarNGFW(false);
+                await cargarAuditoria(false);
+            });
+            return;
+        }
+    });
+
+    $("#form-ngfw-politica-defecto").addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        accionNGFW("politica-defecto", async () => {
+            await post("/api/ngfw/politica_defecto", { accion: valor("ngfw-politica-defecto") });
+            toast("Política por defecto guardada");
+            await refrescarNGFW(false);
+        });
+    });
+
+    $("#form-ngfw-regla").addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const body = {
+            nombre: valor("regla-nombre"),
+            accion: valor("regla-accion"),
+            protocolo: valor("regla-protocolo"),
+            ip_origen: valor("regla-ip-origen") || "any",
+            puerto_origen: valor("regla-puerto-origen") || "any",
+            ip_destino: valor("regla-ip-destino") || "any",
+            puerto_destino: valor("regla-puerto-destino") || "any",
+            zona_origen: valor("regla-zona-origen") || "any",
+            zona_destino: valor("regla-zona-destino") || "any",
+            habilitada: true,
+        };
+        if (!body.nombre) {
+            toast("Introduce un nombre para la regla", "error");
+            return;
+        }
+        accionNGFW("regla-add", async () => {
+            await post("/api/ngfw/reglas", body);
+            $("#form-ngfw-regla").reset();
+            toast("Regla añadida");
+            await refrescarNGFW(false);
+        });
+    });
+
+    $("#form-ngfw-zona").addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        accionNGFW("zona-add", async () => {
+            await post("/api/ngfw/zonas", {
+                nombre: valor("zona-nombre"),
+                descripcion: valor("zona-descripcion"),
+                cidrs: valor("zona-cidrs"),
+                vlan: valorNumero("zona-vlan"),
+            });
+            $("#form-ngfw-zona").reset();
+            toast("Zona añadida");
+            await refrescarNGFW(false);
+        });
+    });
+
+    $("#form-ngfw-politica-zona").addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        accionNGFW("pol-zona", async () => {
+            await post("/api/ngfw/zonas/politica", {
+                origen: valor("zona-pol-origen"),
+                destino: valor("zona-pol-destino"),
+                accion: valor("zona-pol-accion"),
+            });
+            toast("Política de zonas actualizada");
+            await refrescarNGFW(false);
+        });
+    });
+
+    $("#form-ngfw-app").addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        accionNGFW("app-add", async () => {
+            await post("/api/ngfw/apps", {
+                objetivo: valor("app-objetivo"),
+                accion: valor("app-accion"),
+            });
+            toast("Regla de aplicación añadida");
+            await refrescarNGFW(false);
+        });
+    });
+
+    $("#form-ngfw-ips").addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const categorias = {};
+        $$("input[name='ips-cat']").forEach((c) => { categorias[c.value] = c.checked; });
+        const deshabilitadas = $$("input[data-ips-firma]").filter((c) => !c.checked).map((c) => c.dataset.ipsFirma);
+        accionNGFW("ips-config", async () => {
+            await post("/api/ngfw/ips/config", {
+                habilitado: switchLeer("sw-ips-habilitado"),
+                modo: valor("ips-modo"),
+                severidad_minima: valor("ips-severidad"),
+                duracion_bloqueo: valorNumero("ips-duracion"),
+                categorias,
+                firmas_deshabilitadas: deshabilitadas,
+            });
+            toast("Configuración IPS guardada");
+            await refrescarNGFW(true);
+        });
+    });
+
+    $("#form-ngfw-webfilter").addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const categorias = {};
+        $$("input[name='web-cat']").forEach((c) => { categorias[c.value] = c.checked; });
+        accionNGFW("wf-config", async () => {
+            await post("/api/ngfw/webfilter/config", {
+                habilitado: switchLeer("sw-webfilter-habilitado"),
+                categorias,
+            });
+            toast("Filtro web guardado");
+            await refrescarNGFW(true);
+        });
+    });
+
+    $("#form-ngfw-webfilter-dominio").addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const dominio = valor("web-dominio");
+        if (!dominio) {
+            toast("Introduce un dominio", "error");
+            return;
+        }
+        accionNGFW("wf-dominio", async () => {
+            await post("/api/ngfw/webfilter/dominio", {
+                lista: valor("web-lista"),
+                accion: valor("web-accion"),
+                dominio,
+            });
+            setVal("web-dominio", "");
+            toast("Lista de dominios actualizada");
+            await refrescarNGFW(true);
+        });
+    });
+
+    $("#form-ngfw-webfilter-evaluar").addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        accionNGFW("wf-eval", async () => {
+            const res = await post("/api/ngfw/webfilter/evaluar", { dominio: valor("web-evaluar") });
+            const r = res.resultado || {};
+            $("#web-evaluar-resultado").innerHTML = `
+                <div class="result-line">
+                    <span class="tag ${r.bloqueado ? "t-red" : "t-green"}">${icon(r.bloqueado ? "ban" : "check")}${r.bloqueado ? "Bloqueado" : "Permitido"}</span>
+                    <strong class="mono">${esc(r.dominio || "")}</strong>
+                    <span>${esc(r.motivo || "")}</span>
+                </div>`;
+        });
+    });
+
+    $("#form-ngfw-dnsproxy").addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        accionNGFW("dns-config", async () => {
+            await post("/api/ngfw/dnsproxy", {
+                activo: switchLeer("sw-dnsproxy-activo"),
+                host: valor("dns-host") || "127.0.0.1",
+                puerto: valorNumero("dns-puerto"),
+                servidor: valor("dns-servidor") || "1.1.1.1",
+                puerto_servidor: valorNumero("dns-puerto-servidor"),
+            });
+            toast("Proxy DNS actualizado");
+            await refrescarNGFW(true);
+        });
+    });
+
+    const toggleNat = (campo) => {
+        accionNGFW("nat-global-" + campo, async () => {
+            const body = {};
+            body.habilitado = switchLeer("sw-nat-habilitado");
+            body.reenviador = switchLeer("sw-nat-reenviador");
+            const res = await post("/api/ngfw/nat/global", body);
+            const nat = res.nat || {};
+            const sync = nat.sincronizacion || {};
+            toast(sync.motivo || "Configuración NAT actualizada");
+            await refrescarNGFW(false);
+        });
+    };
+    $("#sw-nat-habilitado").addEventListener("click", () => {
+        // El cambio visual ya lo hizo el listener genérico; persiste el estado.
+        setTimeout(() => toggleNat("habilitado"), 0);
+    });
+    $("#sw-nat-reenviador").addEventListener("click", () => {
+        setTimeout(() => toggleNat("reenviador"), 0);
+    });
+
+    $("#form-ngfw-snat").addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const body = {
+            nombre: valor("snat-nombre"),
+            cidr_origen: valor("snat-cidr"),
+            tipo: valor("snat-tipo"),
+            interfaz: valor("snat-interfaz"),
+        };
+        if (body.tipo === "snat") body.ip_salida = valor("snat-ip");
+        accionNGFW("snat-add", async () => {
+            await post("/api/ngfw/nat/snat", body);
+            $("#form-ngfw-snat").reset();
+            toast("Regla SNAT añadida");
+            await refrescarNGFW(false);
+        });
+    });
+
+    $("#form-ngfw-portforward").addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const body = {
+            nombre: valor("pf-nombre"),
+            protocolo: valor("pf-protocolo"),
+            ip_externa: valor("pf-ip-externa") || "0.0.0.0",
+            puerto_externo: valorNumero("pf-puerto-externo"),
+            ip_interna: valor("pf-ip-interna"),
+            puerto_interno: valorNumero("pf-puerto-interno"),
+        };
+        accionNGFW("pf-add", async () => {
+            await post("/api/ngfw/nat/portforward", body);
+            $("#form-ngfw-portforward").reset();
+            setVal("pf-ip-externa", "0.0.0.0");
+            toast("Redirección de puerto añadida");
+            await refrescarNGFW(false);
+        });
+    });
+
+    $("#form-vpn-wireguard").addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const datos = {
+            interfaz: valor("wg-interfaz"),
+            puerto: valorNumero("wg-puerto"),
+            direccion: valor("wg-direccion"),
+            endpoint: valor("wg-endpoint"),
+            dns: valor("wg-dns"),
+            mtu: valorNumero("wg-mtu"),
+            clave_publica: valor("wg-clave-publica"),
+        };
+        const priv = valor("wg-clave-privada");
+        if (priv) datos.clave_privada = priv;
+        accionNGFW("wg-config", async () => {
+            await post("/api/ngfw/vpn/config", { seccion: "wireguard", datos });
+            toast("Configuración WireGuard guardada");
+            await refrescarNGFW(true);
+        });
+    });
+
+    $("#form-vpn-peer").addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const body = {
+            nombre: valor("peer-nombre"),
+            clave_publica: valor("peer-clave"),
+            ip_permitida: valor("peer-ip") || "0.0.0.0/0",
+        };
+        const psk = valor("peer-psk");
+        if (psk) body.preshared_key = psk;
+        accionNGFW("peer-add", async () => {
+            await post("/api/ngfw/vpn/peer", body);
+            $("#form-vpn-peer").reset();
+            toast("Peer añadido");
+            await refrescarNGFW(true);
+        });
+    });
+
+    $("#form-vpn-openvpn").addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const datos = {
+            puerto: valorNumero("ovpn-puerto"),
+            protocolo: valor("ovpn-protocolo"),
+            subred: valor("ovpn-subred"),
+            cifrado: valor("ovpn-cifrado"),
+            ca: valor("ovpn-ca"),
+            certificado: valor("ovpn-cert"),
+            clave_certificado: valor("ovpn-key"),
+            dh: valor("ovpn-dh"),
+            extra: valor("ovpn-extra"),
+        };
+        accionNGFW("ovpn-config", async () => {
+            await post("/api/ngfw/vpn/config", { seccion: "openvpn", datos });
+            toast("Configuración OpenVPN guardada");
+            await refrescarNGFW(true);
+        });
+    });
+
+    $("#form-vpn-ipsec").addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const datos = {
+            gateway: valor("ipsec-gateway"),
+            subred_local: valor("ipsec-local"),
+            subred_remota: valor("ipsec-remota"),
+            propuesta: valor("ipsec-propuesta"),
+            interfaz: valor("ipsec-interfaz"),
+        };
+        const psk = valor("ipsec-psk");
+        if (psk) datos.psk = psk;
+        accionNGFW("ipsec-config", async () => {
+            await post("/api/ngfw/vpn/config", { seccion: "ipsec", datos });
+            toast("Configuración IPsec guardada");
+            await refrescarNGFW(true);
+        });
+    });
+
+    $("#form-ngfw-auditoria-filtros").addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        estado.auditoria.filtros = {
+            accion: valor("aud-filtro-accion"),
+            etapa: valor("aud-filtro-etapa"),
+            q: valor("aud-filtro-q"),
+        };
+        estado.auditoria.mostrar = 100;
+        cargarAuditoria(false);
+    });
+
+    $("#form-ngfw-simulador").addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const body = {
+            protocolo: valor("sim-protocolo"),
+            ip_origen: valor("sim-ip-origen"),
+            puerto_origen: valorNumero("sim-puerto-origen"),
+            ip_destino: valor("sim-ip-destino"),
+            puerto_destino: valorNumero("sim-puerto-destino"),
+            flags: valor("sim-flags") || undefined,
+            dominio: valor("sim-dominio") || undefined,
+            payload: valor("sim-payload") || "",
+            auditar: false,
+        };
+        accionNGFW("simular", async () => {
+            const res = await post("/api/ngfw/evaluar", body);
+            const r = res.resultado || {};
+            const ok = !!r.permitido;
+            const resumen = [
+                `<div class="result-line"><span class="tag ${ok ? "t-green" : "t-red"}">${icon(ok ? "check" : "ban")}${ok ? "PERMITIDO" : "BLOQUEADO"}</span><span class="tag t-muted">${esc(r.etapa || "")}</span><span class="tag t-cyan">Zonas: ${esc((r.zonas || {}).origen || "—")} → ${esc((r.zonas || {}).destino || "—")}</span></div>`,
+                `<p><strong>Motivo:</strong> ${esc(r.motivo || "—")}</p>`,
+                `<p><strong>Regla:</strong> ${esc(r.regla || "—")}</p>`,
+                r.aplicacion ? `<p><strong>Aplicación:</strong> ${esc(r.aplicacion.nombre || r.aplicacion.id || "")}</p>` : "",
+                r.dominio ? `<p><strong>Dominio:</strong> ${esc(r.dominio)}</p>` : "",
+                (r.hallazgos || []).length ? `<p><strong>Hallazgos IPS:</strong> ${r.hallazgos.map((h) => esc(h.nombre || h.id)).join(", ")}</p>` : "",
+                `<pre class="code-block">${esc(JSON.stringify(r, null, 2))}</pre>`,
+            ].join("");
+            $("#ngfw-sim-resultado").innerHTML = resumen;
+        });
+    });
+}
+
 /* ------------------------------------------------------------ navegación */
 function cambiarVista(vista) {
     if (!VISTAS[vista]) vista = "panel";
@@ -835,6 +2152,11 @@ function cambiarVista(vista) {
         try { history.replaceState(null, "", "#" + vista); } catch (e) { /* file:// */ }
     }
     if (estado.data) asegurarListas(estado.data);
+    if (vista === "ngfw") {
+        refrescarNGFW(true);
+        if (estado.ngfwTab === "auditoria") cargarAuditoria(false);
+    }
+    if (vista === "discord") refrescarDiscord(true);
     window.scrollTo(0, 0);
 }
 
@@ -997,6 +2319,9 @@ function enlazarEventos() {
             await refrescar();
         });
     });
+
+    enlazarEventosDiscord();
+    enlazarEventosNGFW();
 }
 
 /* ------------------------------------------------------------ inicio */
@@ -1014,4 +2339,8 @@ document.addEventListener("DOMContentLoaded", () => {
     setInterval(() => {
         if (estado.vista === "proteccion" && estado.data) renderProteccion(estado.data);
     }, 1000);
+    setInterval(() => {
+        if (estado.vista === "ngfw") refrescarNGFW(false);
+        if (estado.vista === "discord") refrescarDiscord(false);
+    }, 2500);
 });

@@ -44,6 +44,10 @@
     <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4.5"/><line x1="12" y1="19.5" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="6.7" y2="6.7"/><line x1="17.3" y1="17.3" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="4.5" y2="12"/><line x1="19.5" y1="12" x2="22" y2="12"/><line x1="4.9" y1="19.1" x2="6.7" y2="17.3"/><line x1="17.3" y1="6.7" x2="19.1" y2="4.9"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4 7 7 0 0 0 20 14.5z"/></symbol>
     <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3L10 14"/><path d="M21 3l-6.5 18-4.4-7.1L3 9.5 21 3z"/></symbol>
+    <symbol id="i-firewall" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="9"/><line x1="15" y1="9" x2="15" y2="15"/><line x1="9" y1="15" x2="9" y2="21"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><polygon points="3 5 21 5 14 13 14 20 10 18 10 13 3 5"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8 3 3-3 3-2-2-3 3"/></symbol>
 </svg>
 
 <div class="app">
@@ -62,6 +66,8 @@
             <button class="nav-item" data-view="bots"><svg class="icon"><use href="#i-bot"></use></svg><span>Bots</span></button>
             <button class="nav-item" data-view="hacking"><svg class="icon"><use href="#i-terminal"></use></svg><span>Intentos de hacking</span></button>
             <button class="nav-item" data-view="proteccion"><svg class="icon"><use href="#i-lock"></use></svg><span>Protección</span></button>
+            <button class="nav-item" data-view="ngfw"><svg class="icon"><use href="#i-firewall"></use></svg><span>NGFW</span></button>
+            <button class="nav-item" data-view="discord"><svg class="icon"><use href="#i-send"></use></svg><span>Discord</span></button>
         </nav>
         <div class="sidebar-footer">
             <div class="version">Nocturnet 1.0</div>
@@ -313,6 +319,476 @@
                     <div class="card-head"><div><h3>Actividad de protección</h3><p>Respuestas automáticas, bloqueos y cambios de configuración</p></div></div>
                     <div id="lista-respuestas" class="threat-list compact"></div>
                     <div class="list-footer" id="footer-respuestas"></div>
+                </div>
+            </section>
+
+            <!-- ===================== DISCORD ===================== -->
+            <section class="view" id="view-discord">
+                <div class="warning-banner" id="discord-aviso" hidden>
+                    <svg class="icon"><use href="#i-alert"></use></svg>
+                    <span>El bot de Discord está inactivo o sin webhook configurado: las alertas no se están enviando.</span>
+                </div>
+                <div class="grid-2">
+                    <div class="card">
+                        <div class="card-head">
+                            <div><h3>Bot de Discord por webhook</h3><p>Envía las alertas de Nocturnet a un canal mediante webhook saliente</p></div>
+                            <span class="tag t-muted" id="discord-estado-tag">Inactivo</span>
+                        </div>
+                        <form id="form-discord" autocomplete="off">
+                            <div class="toggle-row">
+                                <div><div class="toggle-title">Integración activa</div><div class="toggle-sub">Encola las alertas que superen la severidad mínima</div></div>
+                                <button class="switch" id="sw-discord-activo" role="switch" aria-checked="false" type="button"><span></span></button>
+                            </div>
+                            <div class="field">
+                                <label for="discord-webhook">URL del webhook</label>
+                                <input id="discord-webhook" type="password" spellcheck="false" placeholder="https://discord.com/api/webhooks/…" autocomplete="off">
+                                <p class="hint" id="discord-webhook-hint">Solo se aceptan webhooks de discord.com/discordapp.com. El token se muestra enmascarado.</p>
+                            </div>
+                            <div class="field-row">
+                                <div class="field"><label for="discord-nombre">Nombre del bot</label><input id="discord-nombre" placeholder="Nocturnet" maxlength="80" autocomplete="off"></div>
+                                <div class="field">
+                                    <label for="discord-severidad">Severidad mínima</label>
+                                    <select id="discord-severidad">
+                                        <option value="info">Info</option>
+                                        <option value="baja">Baja</option>
+                                        <option value="media">Media</option>
+                                        <option value="alta">Alta</option>
+                                        <option value="critica">Crítica</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-actions">
+                                <button class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-check"></use></svg><span>Guardar configuración</span></button>
+                                <button class="btn btn-ghost" id="btn-discord-probar" type="button"><svg class="icon"><use href="#i-send"></use></svg><span>Probar webhook</span></button>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="card">
+                        <div class="card-head"><div><h3>Estado de envíos</h3><p>Cola asíncrona y resultado de las últimas notificaciones</p></div></div>
+                        <div class="mini-stats" id="discord-stats"></div>
+                        <div class="field">
+                            <label for="discord-mensaje">Mensaje de prueba (opcional)</label>
+                            <input id="discord-mensaje" placeholder="Nocturnet puede enviar alertas a este canal." maxlength="500" autocomplete="off">
+                        </div>
+                        <div class="card-head sub-head"><div><h3>Historial de envíos</h3><p>Últimos intentos realizados contra el webhook</p></div></div>
+                        <div id="discord-historial" class="threat-list compact"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ===================== NGFW ===================== -->
+            <section class="view" id="view-ngfw">
+                <div class="ngfw-tabs" id="ngfw-tabs">
+                    <button data-ngfw-tab="resumen" class="active">Resumen</button>
+                    <button data-ngfw-tab="reglas">Reglas</button>
+                    <button data-ngfw-tab="zonas">Zonas</button>
+                    <button data-ngfw-tab="apps">Apps L7</button>
+                    <button data-ngfw-tab="ips">DPI/IPS</button>
+                    <button data-ngfw-tab="webdns">Web/DNS</button>
+                    <button data-ngfw-tab="nat">NAT/Reenvío</button>
+                    <button data-ngfw-tab="vpn">VPN</button>
+                    <button data-ngfw-tab="auditoria">Auditoría</button>
+                    <button data-ngfw-tab="simulador">Simulador</button>
+                </div>
+
+                <!-- Resumen -->
+                <div class="ngfw-panel active" id="ngfw-tab-resumen">
+                    <div class="mini-stats" id="ngfw-resumen-stats"></div>
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="card-head"><div><h3>Servicios del NGFW</h3><p>Estado de los servicios activos y degradación sin root</p></div></div>
+                            <div id="ngfw-servicios" class="info-list"></div>
+                        </div>
+                        <div class="card">
+                            <div class="card-head"><div><h3>Decisiones recientes</h3><p>Últimas entradas del registro de auditoría</p></div></div>
+                            <div id="ngfw-resumen-auditoria" class="threat-list compact"></div>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-head"><div><h3>Tabla de conexiones con estado</h3><p>Conexiones TCP/UDP/ICMP conocidas por el motor</p></div><button class="btn btn-small btn-ghost" id="btn-estado-limpiar" type="button"><svg class="icon"><use href="#i-trash"></use></svg><span>Vaciar tabla</span></button></div>
+                        <div id="ngfw-conexiones" class="table-wrap"></div>
+                    </div>
+                </div>
+
+                <!-- Reglas -->
+                <div class="ngfw-panel" id="ngfw-tab-reglas">
+                    <div class="card">
+                        <div class="card-head"><div><h3>Política por defecto</h3><p>Acción aplicada cuando ninguna regla coincide</p></div></div>
+                        <form id="form-ngfw-politica-defecto" class="inline-form">
+                            <select id="ngfw-politica-defecto">
+                                <option value="permitir">Permitir</option>
+                                <option value="bloquear">Bloquear</option>
+                            </select>
+                            <button class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-check"></use></svg><span>Guardar</span></button>
+                        </form>
+                    </div>
+                    <div class="card">
+                        <div class="card-head"><div><h3>Nueva regla de filtrado</h3><p>Las reglas se evalúan en orden; una coincidencia decide el tráfico</p></div></div>
+                        <form id="form-ngfw-regla" autocomplete="off">
+                            <div class="field-row">
+                                <div class="field"><label>Nombre</label><input id="regla-nombre" placeholder="Permitir web LAN" required></div>
+                                <div class="field"><label>Acción</label><select id="regla-accion"><option value="permitir">Permitir</option><option value="bloquear">Bloquear</option></select></div>
+                                <div class="field"><label>Protocolo</label><select id="regla-protocolo"><option value="any">Any</option><option value="tcp">TCP</option><option value="udp">UDP</option><option value="icmp">ICMP</option></select></div>
+                            </div>
+                            <div class="field-row">
+                                <div class="field"><label>IP origen</label><input id="regla-ip-origen" value="any" spellcheck="false"></div>
+                                <div class="field"><label>Puerto origen</label><input id="regla-puerto-origen" value="any" spellcheck="false"></div>
+                                <div class="field"><label>IP destino</label><input id="regla-ip-destino" value="any" spellcheck="false"></div>
+                                <div class="field"><label>Puerto destino</label><input id="regla-puerto-destino" value="any" spellcheck="false"></div>
+                            </div>
+                            <div class="field-row">
+                                <div class="field"><label>Zona origen</label><input id="regla-zona-origen" value="any" spellcheck="false"></div>
+                                <div class="field"><label>Zona destino</label><input id="regla-zona-destino" value="any" spellcheck="false"></div>
+                            </div>
+                            <button class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-check"></use></svg><span>Añadir regla</span></button>
+                        </form>
+                    </div>
+                    <div class="card">
+                        <div class="card-head"><div><h3>Reglas de filtrado</h3><p>Reglas activas del firewall de paquetes</p></div></div>
+                        <div id="ngfw-reglas-lista" class="table-wrap"></div>
+                    </div>
+                </div>
+
+                <!-- Zonas -->
+                <div class="ngfw-panel" id="ngfw-tab-zonas">
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="card-head"><div><h3>Nueva zona / VLAN</h3><p>Segmenta la red por subred y VLAN</p></div></div>
+                            <form id="form-ngfw-zona" autocomplete="off">
+                                <div class="field-row">
+                                    <div class="field"><label>Nombre</label><input id="zona-nombre" placeholder="p. ej. camaras" required></div>
+                                    <div class="field"><label>VLAN (opcional)</label><input id="zona-vlan" type="number" min="1" max="4094" placeholder="40"></div>
+                                </div>
+                                <div class="field"><label>CIDRs</label><input id="zona-cidrs" placeholder="192.168.40.0/24, 10.40.0.0/16" required></div>
+                                <div class="field"><label>Descripción</label><input id="zona-descripcion" placeholder="Cámaras IP"></div>
+                                <button class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-check"></use></svg><span>Añadir zona</span></button>
+                            </form>
+                        </div>
+                        <div class="card">
+                            <div class="card-head"><div><h3>Política entre zonas</h3><p>Permitir, bloquear o heredar el comportamiento por defecto</p></div></div>
+                            <form id="form-ngfw-politica-zona" class="inline-form" autocomplete="off">
+                                <select id="zona-pol-origen"></select>
+                                <span class="arrow">→</span>
+                                <select id="zona-pol-destino"></select>
+                                <select id="zona-pol-accion"><option value="permitir">Permitir</option><option value="bloquear">Bloquear</option><option value="heredar">Heredar</option></select>
+                                <button class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-check"></use></svg><span>Aplicar</span></button>
+                            </form>
+                            <div id="ngfw-politicas-lista" class="table-wrap"></div>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-head"><div><h3>Zonas configuradas</h3><p>CIDR, VLAN y tráfico asociado</p></div></div>
+                        <div id="ngfw-zonas-lista" class="table-wrap"></div>
+                    </div>
+                </div>
+
+                <!-- Apps L7 -->
+                <div class="ngfw-panel" id="ngfw-tab-apps">
+                    <div class="card">
+                        <div class="card-head"><div><h3>Regla de aplicación L7</h3><p>Controla aplicaciones o categorías identificadas por DPI</p></div></div>
+                        <form id="form-ngfw-app" class="inline-form" autocomplete="off">
+                            <select id="app-objetivo"></select>
+                            <select id="app-accion"><option value="bloquear">Bloquear</option><option value="permitir">Permitir</option></select>
+                            <button class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-check"></use></svg><span>Añadir regla</span></button>
+                        </form>
+                        <div id="ngfw-apps-lista" class="table-wrap"></div>
+                    </div>
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="card-head"><div><h3>Catálogo de aplicaciones</h3><p>Firmas DPI disponibles por categoría</p></div></div>
+                            <div id="ngfw-apps-catalogo" class="threat-list compact"></div>
+                        </div>
+                        <div class="card">
+                            <div class="card-head"><div><h3>Firmas DPI</h3><p>Patrones inspeccionados en el payload</p></div></div>
+                            <div id="ngfw-dpi-firmas" class="threat-list compact"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- IPS -->
+                <div class="ngfw-panel" id="ngfw-tab-ips">
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="card-head"><div><h3>Configuración IPS</h3><p>Detección de intrusiones en payloads y bloqueo automático</p></div></div>
+                            <form id="form-ngfw-ips" autocomplete="off">
+                                <div class="toggle-row">
+                                    <div><div class="toggle-title">IPS activado</div><div class="toggle-sub">Analiza payloads contra firmas de ataque</div></div>
+                                    <button class="switch" id="sw-ips-habilitado" role="switch" aria-checked="true" type="button"><span></span></button>
+                                </div>
+                                <div class="field-row">
+                                    <div class="field"><label>Modo</label><select id="ips-modo"><option value="alertar">Alertar</option><option value="bloquear">Bloquear</option></select></div>
+                                    <div class="field"><label>Severidad mínima</label><select id="ips-severidad"><option value="baja">Baja</option><option value="media">Media</option><option value="alta">Alta</option><option value="critica">Crítica</option></select></div>
+                                    <div class="field"><label>Duración bloqueo (s)</label><input id="ips-duracion" type="number" min="0" max="604800" value="1800"></div>
+                                </div>
+                                <div class="field"><label>Categorías activas</label><div id="ips-categorias" class="check-grid"></div></div>
+                                <div class="form-actions">
+                                    <button class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-check"></use></svg><span>Guardar IPS</span></button>
+                                    <button class="btn btn-ghost" id="btn-ips-reset" type="button"><svg class="icon"><use href="#i-refresh"></use></svg><span>Reiniciar estadísticas</span></button>
+                                </div>
+                            </form>
+                        </div>
+                        <div class="card">
+                            <div class="card-head"><div><h3>Actividad IPS</h3><p>Detecciones y bloqueos recientes</p></div></div>
+                            <div class="mini-stats" id="ngfw-ips-stats"></div>
+                            <div id="ngfw-ips-ultimas" class="threat-list compact"></div>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-head"><div><h3>Firmas IPS</h3><p>Desactiva firmas individuales si genera falsos positivos</p></div></div>
+                        <div id="ngfw-ips-firmas" class="table-wrap"></div>
+                    </div>
+                </div>
+
+                <!-- Web/DNS -->
+                <div class="ngfw-panel" id="ngfw-tab-webdns">
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="card-head"><div><h3>Filtrado web</h3><p>Bloqueo por categorías y listas de dominios</p></div></div>
+                            <form id="form-ngfw-webfilter" autocomplete="off">
+                                <div class="toggle-row">
+                                    <div><div class="toggle-title">Filtro web activado</div><div class="toggle-sub">Evalúa dominios HTTP/HTTPS y DNS</div></div>
+                                    <button class="switch" id="sw-webfilter-habilitado" role="switch" aria-checked="true" type="button"><span></span></button>
+                                </div>
+                                <div class="field"><label>Categorías bloqueadas</label><div id="web-categorias" class="check-grid"></div></div>
+                                <button class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-check"></use></svg><span>Guardar filtro web</span></button>
+                            </form>
+                            <div class="card-head sub-head"><div><h3>Listas de dominios</h3><p>Bloqueo o excepción manual</p></div></div>
+                            <form id="form-ngfw-webfilter-dominio" class="inline-form" autocomplete="off">
+                                <select id="web-lista"><option value="bloqueados">Bloqueados</option><option value="permitidos">Permitidos</option></select>
+                                <select id="web-accion"><option value="agregar">Añadir</option><option value="eliminar">Eliminar</option></select>
+                                <input id="web-dominio" placeholder="ejemplo.com" spellcheck="false">
+                                <button class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-check"></use></svg><span>Aplicar</span></button>
+                            </form>
+                            <div class="field-row">
+                                <div class="field"><label>Bloqueados</label><div id="web-dominios-bloqueados" class="chip-list"></div></div>
+                                <div class="field"><label>Permitidos</label><div id="web-dominios-permitidos" class="chip-list"></div></div>
+                            </div>
+                            <form id="form-ngfw-webfilter-evaluar" class="inline-form" autocomplete="off">
+                                <input id="web-evaluar" placeholder="Dominio a comprobar" spellcheck="false">
+                                <button class="btn btn-ghost" type="submit"><svg class="icon"><use href="#i-filter"></use></svg><span>Comprobar</span></button>
+                            </form>
+                            <div id="web-evaluar-resultado" class="result-box"></div>
+                        </div>
+                        <div class="card">
+                            <div class="card-head"><div><h3>Proxy DNS</h3><p>Resuelve consultas y aplica el filtro web</p></div></div>
+                            <form id="form-ngfw-dnsproxy" autocomplete="off">
+                                <div class="toggle-row">
+                                    <div><div class="toggle-title">Proxy DNS activo</div><div class="toggle-sub">Escucha en UDP y aplica sinkhole a dominios bloqueados</div></div>
+                                    <button class="switch" id="sw-dnsproxy-activo" role="switch" aria-checked="false" type="button"><span></span></button>
+                                </div>
+                                <div class="field-row">
+                                    <div class="field"><label>Host escucha</label><input id="dns-host" value="127.0.0.1" spellcheck="false"></div>
+                                    <div class="field"><label>Puerto escucha</label><input id="dns-puerto" type="number" min="1" max="65535" value="5353"></div>
+                                </div>
+                                <div class="field-row">
+                                    <div class="field"><label>Servidor DNS</label><input id="dns-servidor" value="1.1.1.1" spellcheck="false"></div>
+                                    <div class="field"><label>Puerto servidor</label><input id="dns-puerto-servidor" type="number" min="1" max="65535" value="53"></div>
+                                </div>
+                                <button class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-check"></use></svg><span>Aplicar DNS</span></button>
+                            </form>
+                            <div id="ngfw-dns-estado" class="info-list"></div>
+                            <div class="card-head sub-head"><div><h3>Estadísticas web/DNS</h3><p>Consultas y bloqueos registrados</p></div></div>
+                            <div class="mini-stats" id="ngfw-web-stats"></div>
+                            <div id="ngfw-dns-ultimas" class="threat-list compact"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- NAT -->
+                <div class="ngfw-panel" id="ngfw-tab-nat">
+                    <div class="card">
+                        <div class="card-head"><div><h3>NAT y reenviador de puertos</h3><p>SNAT/DNAT en nftables (requiere root) y port forwarding en espacio de usuario</p></div><button class="btn btn-small btn-ghost" id="btn-nat-sync" type="button"><svg class="icon"><use href="#i-refresh"></use></svg><span>Sincronizar nft</span></button></div>
+                        <div class="toggle-row">
+                            <div><div class="toggle-title">Aplicar NAT en el kernel</div><div class="toggle-sub">Usa la tabla aislada inet nocturnet_ngfw; sin root solo se guarda la configuración</div></div>
+                            <button class="switch" id="sw-nat-habilitado" role="switch" aria-checked="false" type="button"><span></span></button>
+                        </div>
+                        <div class="toggle-row">
+                            <div><div class="toggle-title">Reenviador en espacio de usuario</div><div class="toggle-sub">Reenvía puertos TCP/UDP sin necesitar root (puertos &gt;1024)</div></div>
+                            <button class="switch" id="sw-nat-reenviador" role="switch" aria-checked="false" type="button"><span></span></button>
+                        </div>
+                        <div id="ngfw-nat-estado" class="info-list"></div>
+                        <div class="form-actions">
+                            <button class="btn btn-ghost btn-small" id="btn-forward-iniciar" type="button"><svg class="icon"><use href="#i-play"></use></svg><span>Iniciar reenviador</span></button>
+                            <button class="btn btn-ghost btn-small" id="btn-forward-detener" type="button"><svg class="icon"><use href="#i-ban"></use></svg><span>Detener</span></button>
+                            <button class="btn btn-ghost btn-small" id="btn-forward-reiniciar" type="button"><svg class="icon"><use href="#i-refresh"></use></svg><span>Reiniciar</span></button>
+                            <button class="btn btn-danger btn-small" id="btn-nat-limpiar" type="button"><svg class="icon"><use href="#i-trash"></use></svg><span>Retirar nft</span></button>
+                        </div>
+                    </div>
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="card-head"><div><h3>Añadir SNAT</h3><p>Masquerade o traducción de origen</p></div></div>
+                            <form id="form-ngfw-snat" autocomplete="off">
+                                <div class="field-row">
+                                    <div class="field"><label>Nombre</label><input id="snat-nombre" placeholder="salida-lan" required></div>
+                                    <div class="field"><label>CIDR origen</label><input id="snat-cidr" placeholder="10.0.0.0/8" required></div>
+                                </div>
+                                <div class="field-row">
+                                    <div class="field"><label>Tipo</label><select id="snat-tipo"><option value="masquerade">Masquerade</option><option value="snat">SNAT</option></select></div>
+                                    <div class="field"><label>IP salida (SNAT)</label><input id="snat-ip" placeholder="198.51.100.10" spellcheck="false"></div>
+                                    <div class="field"><label>Interfaz</label><input id="snat-interfaz" placeholder="eth0" spellcheck="false"></div>
+                                </div>
+                                <button class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-check"></use></svg><span>Añadir SNAT</span></button>
+                            </form>
+                            <div id="ngfw-snat-lista" class="table-wrap"></div>
+                        </div>
+                        <div class="card">
+                            <div class="card-head"><div><h3>Añadir port forwarding</h3><p>Redirige un puerto externo a un host interno</p></div></div>
+                            <form id="form-ngfw-portforward" autocomplete="off">
+                                <div class="field-row">
+                                    <div class="field"><label>Nombre</label><input id="pf-nombre" placeholder="web-interna" required></div>
+                                    <div class="field"><label>Protocolo</label><select id="pf-protocolo"><option value="tcp">TCP</option><option value="udp">UDP</option></select></div>
+                                </div>
+                                <div class="field-row">
+                                    <div class="field"><label>IP externa</label><input id="pf-ip-externa" value="0.0.0.0" spellcheck="false"></div>
+                                    <div class="field"><label>Puerto externo</label><input id="pf-puerto-externo" type="number" min="1" max="65535" placeholder="8080" required></div>
+                                </div>
+                                <div class="field-row">
+                                    <div class="field"><label>IP interna</label><input id="pf-ip-interna" placeholder="127.0.0.1" required spellcheck="false"></div>
+                                    <div class="field"><label>Puerto interno</label><input id="pf-puerto-interno" type="number" min="1" max="65535" placeholder="80" required></div>
+                                </div>
+                                <button class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-check"></use></svg><span>Añadir redirección</span></button>
+                            </form>
+                            <div id="ngfw-pf-lista" class="table-wrap"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- VPN -->
+                <div class="ngfw-panel" id="ngfw-tab-vpn">
+                    <div class="card">
+                        <div class="card-head"><div><h3>WireGuard</h3><p>Terminación de túnel con wg-quick (requiere root)</p></div><span class="tag t-muted" id="vpn-wg-estado">—</span></div>
+                        <form id="form-vpn-wireguard" autocomplete="off">
+                            <div class="field-row">
+                                <div class="field"><label>Interfaz</label><input id="wg-interfaz" value="wg-nocturnet" spellcheck="false"></div>
+                                <div class="field"><label>Puerto</label><input id="wg-puerto" type="number" min="1" max="65535" value="51820"></div>
+                                <div class="field"><label>Dirección</label><input id="wg-direccion" value="10.66.66.1/24" spellcheck="false"></div>
+                                <div class="field"><label>MTU</label><input id="wg-mtu" type="number" min="576" max="65535" value="1420"></div>
+                            </div>
+                            <div class="field-row">
+                                <div class="field"><label>Endpoint</label><input id="wg-endpoint" placeholder="vpn.ejemplo.com:51820" spellcheck="false"></div>
+                                <div class="field"><label>DNS</label><input id="wg-dns" value="1.1.1.1" spellcheck="false"></div>
+                            </div>
+                            <div class="field-row">
+                                <div class="field"><label>Clave privada</label><input id="wg-clave-privada" type="password" placeholder="Se mantiene la actual si se deja vacío" autocomplete="off"></div>
+                                <div class="field"><label>Clave pública</label><input id="wg-clave-publica" placeholder="Clave pública del servidor" spellcheck="false"></div>
+                            </div>
+                            <div class="form-actions">
+                                <button class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-check"></use></svg><span>Guardar WireGuard</span></button>
+                                <button class="btn btn-ghost" id="btn-wg-generar" type="button"><svg class="icon"><use href="#i-key"></use></svg><span>Generar claves</span></button>
+                                <button class="btn btn-ghost" id="btn-wg-aplicar" type="button"><svg class="icon"><use href="#i-play"></use></svg><span>Aplicar túnel</span></button>
+                                <button class="btn btn-ghost" id="btn-wg-detener" type="button"><svg class="icon"><use href="#i-ban"></use></svg><span>Detener</span></button>
+                            </div>
+                        </form>
+                        <div class="card-head sub-head"><div><h3>Peers de WireGuard</h3><p>Clientes autorizados en el túnel</p></div></div>
+                        <form id="form-vpn-peer" class="inline-form" autocomplete="off">
+                            <input id="peer-nombre" placeholder="Nombre" required spellcheck="false">
+                            <input id="peer-clave" placeholder="Clave pública (Base64)" required spellcheck="false">
+                            <input id="peer-ip" placeholder="10.66.66.2/32" required spellcheck="false">
+                            <input id="peer-psk" placeholder="PSK (opcional)" spellcheck="false">
+                            <button class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-check"></use></svg><span>Añadir peer</span></button>
+                        </form>
+                        <div id="ngfw-wg-peers" class="table-wrap"></div>
+                        <div id="ngfw-wg-runtime" class="info-list"></div>
+                    </div>
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="card-head"><div><h3>OpenVPN</h3><p>Servidor OpenVPN con certificados del sistema</p></div><span class="tag t-muted" id="vpn-ovpn-estado">—</span></div>
+                            <form id="form-vpn-openvpn" autocomplete="off">
+                                <div class="field-row">
+                                    <div class="field"><label>Puerto</label><input id="ovpn-puerto" type="number" min="1" max="65535" value="1194"></div>
+                                    <div class="field"><label>Protocolo</label><select id="ovpn-protocolo"><option value="udp">UDP</option><option value="tcp">TCP</option></select></div>
+                                    <div class="field"><label>Subred</label><input id="ovpn-subred" value="10.8.0.0/24" spellcheck="false"></div>
+                                </div>
+                                <div class="field-row">
+                                    <div class="field"><label>Cifrado</label><select id="ovpn-cifrado"><option>AES-256-GCM</option><option>AES-192-GCM</option><option>AES-128-GCM</option><option>CHACHA20-POLY1305</option></select></div>
+                                    <div class="field"><label>CA</label><input id="ovpn-ca" placeholder="/etc/nocturnet/ca.crt" spellcheck="false"></div>
+                                </div>
+                                <div class="field-row">
+                                    <div class="field"><label>Certificado</label><input id="ovpn-cert" placeholder="/etc/nocturnet/server.crt" spellcheck="false"></div>
+                                    <div class="field"><label>Clave</label><input id="ovpn-key" placeholder="/etc/nocturnet/server.key" spellcheck="false"></div>
+                                    <div class="field"><label>DH</label><input id="ovpn-dh" placeholder="/etc/nocturnet/dh.pem" spellcheck="false"></div>
+                                </div>
+                                <div class="field"><label>Opciones extra</label><input id="ovpn-extra" placeholder="push &quot;redirect-gateway def1&quot;" spellcheck="false"></div>
+                                <div class="form-actions">
+                                    <button class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-check"></use></svg><span>Guardar OpenVPN</span></button>
+                                    <button class="btn btn-ghost" id="btn-ovpn-aplicar" type="button"><svg class="icon"><use href="#i-play"></use></svg><span>Aplicar</span></button>
+                                    <button class="btn btn-ghost" id="btn-ovpn-detener" type="button"><svg class="icon"><use href="#i-ban"></use></svg><span>Detener</span></button>
+                                </div>
+                            </form>
+                        </div>
+                        <div class="card">
+                            <div class="card-head"><div><h3>IPsec / strongSwan</h3><p>Túnel sitio a sitio con clave precompartida</p></div><span class="tag t-muted" id="vpn-ipsec-estado">—</span></div>
+                            <form id="form-vpn-ipsec" autocomplete="off">
+                                <div class="field-row">
+                                    <div class="field"><label>Gateway remoto</label><input id="ipsec-gateway" placeholder="203.0.113.1" spellcheck="false"></div>
+                                    <div class="field"><label>PSK</label><input id="ipsec-psk" type="password" placeholder="Se mantiene la actual si se deja vacío" autocomplete="off"></div>
+                                </div>
+                                <div class="field-row">
+                                    <div class="field"><label>Subred local</label><input id="ipsec-local" value="192.168.0.0/16" spellcheck="false"></div>
+                                    <div class="field"><label>Subred remota</label><input id="ipsec-remota" value="10.0.0.0/8" spellcheck="false"></div>
+                                </div>
+                                <div class="field-row">
+                                    <div class="field"><label>Propuesta</label><input id="ipsec-propuesta" value="aes256-sha256-modp2048" spellcheck="false"></div>
+                                    <div class="field"><label>Interfaz</label><input id="ipsec-interfaz" value="wan" spellcheck="false"></div>
+                                </div>
+                                <div class="form-actions">
+                                    <button class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-check"></use></svg><span>Guardar IPsec</span></button>
+                                    <button class="btn btn-ghost" id="btn-ipsec-aplicar" type="button"><svg class="icon"><use href="#i-play"></use></svg><span>Aplicar</span></button>
+                                    <button class="btn btn-ghost" id="btn-ipsec-detener" type="button"><svg class="icon"><use href="#i-ban"></use></svg><span>Detener</span></button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-head"><div><h3>Configuraciones generadas</h3><p>Las claves privadas y PSK se muestran enmascarados</p></div></div>
+                        <div id="ngfw-vpn-configs"></div>
+                    </div>
+                </div>
+
+                <!-- Auditoría -->
+                <div class="ngfw-panel" id="ngfw-tab-auditoria">
+                    <div class="card">
+                        <div class="card-head"><div><h3>Registro de auditoría</h3><p>Decisiones de tráfico permitidas y bloqueadas</p></div><div class="form-actions"><a class="btn btn-ghost btn-small" id="btn-auditoria-export" href="/api/auditoria/export" download><svg class="icon"><use href="#i-database"></use></svg><span>Exportar CSV</span></a><button class="btn btn-danger btn-small" id="btn-auditoria-limpiar" type="button"><svg class="icon"><use href="#i-trash"></use></svg><span>Limpiar</span></button></div></div>
+                        <form id="form-ngfw-auditoria-filtros" class="inline-form" autocomplete="off">
+                            <select id="aud-filtro-accion"><option value="">Todas las acciones</option><option value="permitir">Permitir</option><option value="bloquear">Bloquear</option></select>
+                            <select id="aud-filtro-etapa"><option value="">Todas las etapas</option><option value="zonas">Zonas</option><option value="filtrado">Filtrado</option><option value="estado">Estado</option><option value="nat">NAT</option><option value="dpi">DPI/Apps</option><option value="ips">IPS</option><option value="webfilter">Web</option><option value="ddos">DDoS</option><option value="permitir">Permitir</option></select>
+                            <input id="aud-filtro-q" placeholder="IP, dominio, app, motivo…" spellcheck="false">
+                            <button class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-filter"></use></svg><span>Filtrar</span></button>
+                        </form>
+                        <div class="mini-stats" id="ngfw-auditoria-stats"></div>
+                        <div id="ngfw-auditoria-lista" class="table-wrap"></div>
+                        <div class="list-footer" id="footer-auditoria"></div>
+                    </div>
+                </div>
+
+                <!-- Simulador -->
+                <div class="ngfw-panel" id="ngfw-tab-simulador">
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="card-head"><div><h3>Simulador de flujo</h3><p>Comprueba cómo decide el motor un paquete antes de aplicarlo</p></div></div>
+                            <form id="form-ngfw-simulador" autocomplete="off">
+                                <div class="field-row">
+                                    <div class="field"><label>Protocolo</label><select id="sim-protocolo"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="icmp">ICMP</option></select></div>
+                                    <div class="field"><label>Flags TCP</label><input id="sim-flags" placeholder="syn, ack…" spellcheck="false"></div>
+                                </div>
+                                <div class="field-row">
+                                    <div class="field"><label>IP origen</label><input id="sim-ip-origen" value="10.0.0.5" spellcheck="false"></div>
+                                    <div class="field"><label>Puerto origen</label><input id="sim-puerto-origen" type="number" min="0" max="65535" value="44444"></div>
+                                </div>
+                                <div class="field-row">
+                                    <div class="field"><label>IP destino</label><input id="sim-ip-destino" value="203.0.113.10" spellcheck="false"></div>
+                                    <div class="field"><label>Puerto destino</label><input id="sim-puerto-destino" type="number" min="0" max="65535" value="80"></div>
+                                </div>
+                                <div class="field"><label>Dominio</label><input id="sim-dominio" placeholder="ejemplo.test (opcional)" spellcheck="false"></div>
+                                <div class="field"><label>Payload</label><textarea id="sim-payload" rows="4" spellcheck="false" placeholder="GET / HTTP/1.1&#10;Host: ejemplo.test&#10;&#10;"></textarea></div>
+                                <button class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-play"></use></svg><span>Evaluar flujo</span></button>
+                            </form>
+                        </div>
+                        <div class="card">
+                            <div class="card-head"><div><h3>Resultado</h3><p>Decisión, etapa, zonas, aplicación y hallazgos</p></div></div>
+                            <div id="ngfw-sim-resultado" class="result-box"></div>
+                        </div>
+                    </div>
                 </div>
             </section>
         </div>

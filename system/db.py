@@ -85,6 +85,31 @@ def _crear_tablas(conn):
         clave TEXT PRIMARY KEY,
         valor TEXT
     );
+
+    CREATE TABLE IF NOT EXISTS auditoria (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts REAL NOT NULL,
+        hora TEXT NOT NULL,
+        accion TEXT NOT NULL,
+        etapa TEXT NOT NULL,
+        protocolo TEXT,
+        ip_origen TEXT,
+        puerto_origen INTEGER,
+        ip_destino TEXT,
+        puerto_destino INTEGER,
+        zona_origen TEXT,
+        zona_destino TEXT,
+        aplicacion TEXT,
+        dominio TEXT,
+        regla TEXT,
+        motivo TEXT,
+        severidad TEXT,
+        longitud INTEGER,
+        detalles TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_auditoria_ts ON auditoria(ts);
+    CREATE INDEX IF NOT EXISTS idx_auditoria_accion ON auditoria(accion);
+    CREATE INDEX IF NOT EXISTS idx_auditoria_etapa ON auditoria(etapa);
     """)
     # Migración para bases de datos creadas antes de añadir job_id
     columnas = {fila["name"] for fila in conn.execute("PRAGMA table_info(eventos)")}

@@ -95,6 +95,18 @@ def _bucle(sel):
                 except OSError:
                     continue
                 puerto = key.data
+                # Mitigación DDoS / rate-limit por IP antes de crear el hilo.
+                try:
+                    from system.ngfw import ddos as ngfw_ddos
+                    if not ngfw_ddos.ddos.registrar_conexion(
+                            addr[0], puerto, protocolo="tcp"):
+                        try:
+                            conn.close()
+                        except OSError:
+                            pass
+                        continue
+                except Exception:
+                    pass
                 with _lock:
                     if _atendiendo >= MAX_ATENDIENDO:
                         try:

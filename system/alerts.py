@@ -2,6 +2,7 @@
 
 import time
 
+from system import discord
 from system.logs import registro
 
 VENTANA_DEDUP = 45.0  # segundos para agrupar alertas idénticas
@@ -28,6 +29,16 @@ def crear_alerta(tipo, severidad, titulo, descripcion="", ip=None, puerto=None,
     if auto and severidad in ("alta", "critica"):
         from system import answer
         answer.responder_a_alerta(alerta)
+    # Notificaciones a Discord (no bloqueante) y contadores del módulo IPS.
+    try:
+        discord.notificar_alerta(alerta)
+    except Exception:
+        pass
+    try:
+        from system.ngfw import ips
+        ips.registrar_deteccion(alerta)
+    except Exception:
+        pass
     return alerta
 
 

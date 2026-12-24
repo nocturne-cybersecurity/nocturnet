@@ -114,6 +114,12 @@ def _bucle(sock, puertos):
         ip_origen, puerto_destino = resultado
         with _lock:
             _estado["paquetes"] += 1
+        try:
+            from system.ngfw import ddos as ngfw_ddos
+            if not ngfw_ddos.ddos.registrar_syn(ip_origen, puerto_destino):
+                continue
+        except Exception:
+            pass
         detector.registrar_syn(ip_origen, puerto_destino)
 
 

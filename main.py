@@ -26,10 +26,22 @@ if __name__ == "__main__":
         # Honeypot real (no imprime en stdout para no desalinear la animación)
         iniciar_honeypot()
 
+        # Servicios NGFW opcionales (proxy DNS, NAT/reenviador de puertos, VPN)
+        try:
+            from system.ngfw import motor as ngfw_motor
+            ngfw_motor.iniciar_servicios()
+        except Exception:
+            pass
+
         # Se mantiene el programa activo hasta Ctrl+C animando el banner
         # (5 líneas impresas debajo del banner)
         animar_banner(lineas_abajo=5)
     except KeyboardInterrupt:
         print("\nDeteniendo Nocturnet...")
     finally:
+        try:
+            from system.ngfw import motor as ngfw_motor
+            ngfw_motor.detener_servicios()
+        except Exception:
+            pass
         detener_honeypot()

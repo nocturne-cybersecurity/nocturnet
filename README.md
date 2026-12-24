@@ -5,7 +5,7 @@ Abre cientos de puertos señuelo TCP, detecta escaneos, bots, fuerza bruta e
 intentos de hacking reales, responde con bloqueos automáticos y configura UFW
 para exponer únicamente sus propios puertos señuelo.
 
-![Banner de Nocturnet en la terminal](images/logo_cli.png)
+![Banner de Nocturnet en la terminal](/images/logo_cli.png)
 
 ## Características
 

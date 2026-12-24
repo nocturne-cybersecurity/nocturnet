@@ -1,4 +1,3 @@
-"""Registro central de eventos y alertas con persistencia en SQLite."""
 
 import threading
 import time

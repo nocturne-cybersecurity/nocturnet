@@ -1,4 +1,3 @@
-"""Persistencia en SQLite (eventos, alertas, escaneos, bloqueos y configuración)."""
 
 import json
 import os

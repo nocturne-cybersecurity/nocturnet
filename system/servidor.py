@@ -1,11 +1,3 @@
-"""Honeypot TCP: abre los puertos señuelo y pasa cada conexión al detector.
-
-Escucha en todas las interfaces por defecto (NOCTURNET_HOST=127.0.0.1 para
-limitar a localhost). No imprime nada en stdout para no romper la animación
-del banner. Al iniciar, si se ejecuta como root y UFW está activo con política
-entrante deny/reject, permite en UFW únicamente los puertos señuelo que hayan
-quedado realmente abiertos; al detenerse retira esas reglas.
-"""
 
 import os
 import selectors

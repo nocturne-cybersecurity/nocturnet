@@ -1,4 +1,4 @@
-"""Escaneos reales con Nmap sobre localhost, con historial persistente."""
+
 
 import copy
 import json

@@ -75,7 +75,7 @@ class HandlerPanel(SimpleHTTPRequestHandler):
 
     @staticmethod
     def _presente(datos, clave):
-        """Devuelve el valor si la clave está presente y no es None."""
+
         if clave in datos and datos[clave] is not None:
             return datos[clave]
         return None

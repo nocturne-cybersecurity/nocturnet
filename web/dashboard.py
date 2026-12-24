@@ -1,4 +1,4 @@
-"""Construcción de las respuestas JSON que consume el dashboard web."""
+
 
 import time
 

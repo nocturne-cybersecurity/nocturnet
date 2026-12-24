@@ -1,11 +1,3 @@
-"""Abre en UFW únicamente los puertos señuelo activos del honeypot.
-
-Las reglas se agrupan en perfiles de aplicación propios
-(«Nocturnet Honeypot N») para no modificar las reglas existentes del sistema
-(SSH, Apache, panel, etc.). El resto del tráfico sigue cayendo en la política
-por defecto de UFW (DROP). Requiere ejecutar Nocturnet con root/sudo; si no,
-se omite sin afectar al honeypot. Las reglas se retiran al detener el proceso.
-"""
 
 import ipaddress
 import os
@@ -56,7 +48,7 @@ def _es_root():
 
 
 def marcar_error(mensaje):
-    """Registra un fallo de sincronización sin lanzar excepciones."""
+
     with _lock:
         return _poner_estado(False, str(mensaje)[:180])
 
@@ -78,7 +70,7 @@ def _ejecutar(args):
 
 
 def _ufw_estado():
-    """Devuelve (activo, deniega_entrante) consultando UFW una sola vez."""
+
     rc, out, _ = _ejecutar(["status", "verbose"])
     if rc != 0:
         return False, False
@@ -114,7 +106,7 @@ def _host_expuesto(host):
 
 
 def _chunks_puertos(puertos):
-    """Comprime puertos en rangos y los agrupa en bloques multiport válidos."""
+
     limpios = sorted({int(p) for p in puertos if 1 <= int(p) <= 65535})
     if not limpios:
         return []
@@ -146,12 +138,7 @@ def _chunks_puertos(puertos):
 
 
 def _construir_perfiles(chunks):
-    """Empaqueta bloques multiport en perfiles UFW de como máximo 1000 chars.
 
-    UFW exige que cada entrada del campo ``ports`` lleve protocolo explícito
-    cuando incluye comas o rangos (p. ej. ``80,443/tcp``); por eso cada bloque
-    se termina en ``/tcp`` antes de calcular el tamaño del perfil.
-    """
     if not chunks:
         return []
     entradas = [f"{chunk}/tcp" for chunk in chunks]
@@ -223,8 +210,7 @@ def _escribir_perfiles(contenido):
     if directorio:
         os.makedirs(directorio, exist_ok=True)
     nombre_archivo = os.path.basename(ARCHIVO_PERFILES)
-    # El archivo temporal empieza por '.' para que UFW lo ignore si el proceso
-    # se interrumpe entre la escritura y el reemplazo atómico.
+
     tmp = os.path.join(
         directorio or ".", f".{nombre_archivo}.tmp.{os.getpid()}")
     with open(tmp, "w", encoding="utf-8") as f:
@@ -278,7 +264,7 @@ def _limpiar_locked():
 
 
 def limpiar():
-    """Retira las reglas y perfiles UFW gestionados por Nocturnet."""
+
     with _lock:
         if not _es_root() or not _ufw_disponible():
             return _poner_estado(False, "Sin permisos para retirar reglas UFW")
@@ -287,7 +273,7 @@ def limpiar():
 
 
 def sincronizar(puertos, host="0.0.0.0"):
-    """Sincroniza UFW para permitir solo los puertos señuelo indicados."""
+
     with _lock:
         if not _host_expuesto(host):
             if _es_root() and _ufw_disponible():
@@ -311,8 +297,7 @@ def sincronizar(puertos, host="0.0.0.0"):
             return _poner_estado(False, "UFW no está instalado", len(limpios))
         activo, deniega = _ufw_estado()
         if not activo or not deniega:
-            # Si quedaron reglas propias de una ejecución anterior, retirarlas
-            # para no dejar puertos permitidos cuando no podemos sincronizar.
+
             previos, _ = _leer_perfiles_archivo()
             if previos or _nombres_en_reglas():
                 _limpiar_locked()
@@ -338,7 +323,7 @@ def sincronizar(puertos, host="0.0.0.0"):
             return _poner_estado(
                 True, "Reglas UFW ya sincronizadas", len(limpios), len(deseados))
 
-        # Borrar reglas anteriores propias (usando las definiciones antiguas).
+
         if previos or en_reglas:
             _borrar_perfiles_locked(previos | en_reglas, contenido_previo)
 
@@ -355,7 +340,7 @@ def sincronizar(puertos, host="0.0.0.0"):
             if rc != 0:
                 fallos.append(f"{nombre}: {err or out}")
         if fallos:
-            # No dejar reglas a medias: retirar lo que se haya podido añadir.
+
             for nombre in deseados:
                 _ejecutar(["--force", "delete", "allow", nombre])
             try:

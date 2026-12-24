@@ -1,7 +1,4 @@
-"""Estado de protección del firewall: bloqueos y respuesta automática.
 
-Los bloqueos y la configuración se guardan en SQLite para sobrevivir a reinicios.
-"""
 
 import threading
 import time

@@ -1,11 +1,3 @@
-"""Captura pasiva de SYN entrantes para detectar escaneos half-open (-sS).
-
-El servidor TCP solo ve conexiones completadas; un escaneo SYN deja el
-handshake a medias y nunca llega a ``accept()``. Este módulo escucha una copia
-de los paquetes TCP entrantes con un socket crudo (requiere root/CAP_NET_RAW) y
-pasa únicamente los SYN a puertos señuelo activos al detector. Si no hay
-permisos o la plataforma no lo permite, se desactiva sin afectar al honeypot.
-"""
 
 import os
 import re

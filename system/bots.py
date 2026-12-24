@@ -1,17 +1,14 @@
-"""Firmas y clasificación de bots y clientes automatizados."""
 
 import re
 
-# Herramientas de reconocimiento/ataque automatizado (se consideran agresivas)
+
 HERRAMIENTAS_AGRESIVAS = (
     "masscan", "zmap", "zgrab", "sqlmap", "nikto", "nuclei", "shodan",
     "censys", "nmap", "dirbuster", "gobuster", "wpscan", "hydra", "acunetix",
     "nessus", "openvas", "havij", "whatweb",
 )
 
-# Patrones de user-agent de bots/crawlers conocidos y herramientas de ataque.
-# Los clientes habituales (curl, wget, requests, navegadores) NO se marcan
-# como bots para evitar falsos positivos.
+
 _PATRONES_UA = (
     (r"googlebot", "Googlebot", False),
     (r"bingbot", "Bingbot", False),

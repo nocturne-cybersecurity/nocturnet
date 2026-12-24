@@ -1,12 +1,11 @@
-"""Respuestas automáticas y manuales ante amenazas detectadas."""
 
 from system import protection
 from system.logs import registro
 from system.util import es_ip_local
 
-DURACION_CRITICA = 900   # 15 minutos
-DURACION_ALTA = 600      # 10 minutos
-DURACION_MEDIA = 300     # 5 minutos
+DURACION_CRITICA = 900   #15 minutos
+DURACION_ALTA = 600      #10 minutos
+DURACION_MEDIA = 300     #5 minutos
 
 
 def responder_a_alerta(alerta):

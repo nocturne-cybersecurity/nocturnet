@@ -1,10 +1,4 @@
-"""Integración con Discord mediante webhook para enviar alertas.
 
-Las alertas se encolan y se envían desde un hilo en segundo plano para no
-bloquear al detector ni al servidor web. La URL del webhook se valida para
-aceptar únicamente webhooks de Discord y nunca se devuelve completa a la API
-(se enmascara el token). No requiere dependencias externas: usa urllib.
-"""
 
 import json
 import queue
@@ -48,11 +42,7 @@ _COLORES = {
 
 
 def validar_webhook(url):
-    """Valida una URL de webhook de Discord y devuelve la URL limpia.
 
-    Lanza ValueError si el esquema, host o ruta no corresponden a un webhook
-    de Discord. Restringir el host evita SSRF desde el panel.
-    """
     texto = str(url or "").strip()
     if not texto:
         raise ValueError("La URL del webhook está vacía")
@@ -117,7 +107,7 @@ class Discord:
             "descartados": 0,
         }
 
-    # ------------------------------------------------------------------ config
+    # ------------------------------------------------------------------ configggggggggggggggggggggggg
     def _cargar(self):
         with self._lock:
             if self._cargado:
@@ -188,7 +178,7 @@ class Discord:
                 "colas": self._cola.qsize(),
             }
 
-    # ------------------------------------------------------------------ payloads
+    # ------------------------------------------------------------------ payloadsssssssssssssss
     def _embed_alerta(self, alerta):
         sev = str(alerta.get("severidad") or "info").lower()
         color = _COLORES.get(sev, _COLORES["info"])
@@ -235,7 +225,7 @@ class Discord:
             "embeds": [embed],
         }
 
-    # ------------------------------------------------------------------ envío
+    # ------------------------------------------------------------------ envíooooooooooooooo
     def _enviar(self, url, payload):
         """Envía un payload al webhook. Devuelve (ok, detalle)."""
         cuerpo = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -321,7 +311,7 @@ class Discord:
                 return False
 
     def notificar_alerta(self, alerta):
-        """Encola una alerta si la integración está activa y supera el filtro."""
+
         self._cargar()
         with self._lock:
             if not self._activo or not self._webhook:
@@ -335,7 +325,7 @@ class Discord:
         return self._encolar(url, payload, alerta.get("titulo") or "Alerta")
 
     def probar(self, webhook=None, mensaje=None):
-        """Envía un mensaje de prueba de forma síncrona y devuelve el resultado."""
+
         self._cargar()
         with self._lock:
             if webhook is not None and str(webhook).strip():

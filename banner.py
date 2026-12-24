@@ -113,7 +113,7 @@ def _rgb(rgb, bold=False):
 
 
 def _interp(stops, t):
-    """Interpola un color entre una lista de paradas [(pos, (r,g,b)), ...]."""
+
     for (p0, c0), (p1, c1) in zip(stops, stops[1:]):
         if t <= p1:
             f = 0.0 if p1 == p0 else (t - p0) / (p1 - p0)
@@ -121,7 +121,7 @@ def _interp(stops, t):
     return stops[-1][1]
 
 
-# Paleta cíclica para el degradado animado (vuelve suavemente al cian)
+
 PALETA_CICLICA = [
     (0.0, CYAN),
     (1 / 3, BLUE),
@@ -131,7 +131,7 @@ PALETA_CICLICA = [
 
 
 def _color_ciclico(t):
-    """Color RGB real en un ciclo continuo cian -> azul -> violeta -> cian."""
+
     return _interp(PALETA_CICLICA, t % 1.0)
 
 
@@ -146,11 +146,6 @@ def _wordmark():
 
 
 def _construir_lineas(con_color=True, fase=0.0):
-    """Devuelve (lineas, inicio_anim, fin_anim).
-
-    inicio_anim..fin_anim es el bloque (wordmark + separador) que se
-    redibuja en cada frame de la animación.
-    """
     dragon_filas = [l.rstrip() for l in DRAGON.split("\n")]
     wordmark = _wordmark()
     ancho = max(
@@ -162,7 +157,6 @@ def _construir_lineas(con_color=True, fase=0.0):
     stops = [(0.0, CYAN), (0.5, BLUE), (1.0, VIOLET)]
     out = [""]
 
-    # Dragón con degradado vertical + créditos en color suave
     dragon_ancho = max(len(l) for l in dragon_filas)
     margen_dragon = " " * max(0, (ancho - dragon_ancho) // 2)
     for i, fila in enumerate(dragon_filas):
@@ -186,7 +180,6 @@ def _construir_lineas(con_color=True, fase=0.0):
 
     out.append("")
 
-    # Wordmark NOCTURNET: RGB real animado (cian -> azul -> violeta -> ...)
     inicio_anim = len(out)
     for fila in wordmark:
         if not con_color:
@@ -203,7 +196,6 @@ def _construir_lineas(con_color=True, fase=0.0):
 
     out.append("")
 
-    # Línea separadora con el mismo RGB animado
     sep = "━" * min(ancho, 71)
     if con_color:
         sep = "".join(
@@ -260,13 +252,6 @@ def _esperar():
 
 
 def animar_banner(lineas_abajo=0, intervalo=0.07, paso=0.012):
-    """Anima el color del wordmark en el sitio hasta Ctrl+C.
-
-    lineas_abajo: líneas impresas debajo del banner antes de llamar aquí.
-    Si la terminal no soporta la animación o es demasiado pequeña (las
-    líneas se partirían y el cursor se desalinearía), mantiene el programa
-    en espera sin animar.
-    """
     if not _soporta_animacion():
         _esperar()
         return
@@ -276,9 +261,7 @@ def animar_banner(lineas_abajo=0, intervalo=0.07, paso=0.012):
     planas, _, _ = _construir_lineas(con_color=False, fase=0.0)
     ancho = max(len(l) for l in planas)
 
-    # Distancia desde el cursor (debajo de todo) hasta la primera línea del wordmark
     subir = (total - ini) + lineas_abajo
-    # Distancia desde la última línea del bloque redibujado hasta el cursor original
     bajar = (total + lineas_abajo) - fin
 
     columnas, filas = _tamano_terminal()

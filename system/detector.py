@@ -1,4 +1,4 @@
-"""Motor de detección: escaneos, Nmap, bots, fuerza bruta e intentos de hacking."""
+
 
 import ipaddress
 import re
@@ -13,17 +13,17 @@ from system.bots import analizar_bot
 from system.logs import registro
 from system.util import limpiar_texto, nombre_servicio
 
-VENTANA_ESCANEO = 12.0        # ventana para considerar conexiones recientes
-UMBRAL_ESCANEO = 8            # puertos distintos -> escaneo
-UMBRAL_NMAP = 18              # puertos distintos -> escaneo tipo Nmap
+VENTANA_ESCANEO = 12.0        #ventana para considerar conexiones recientes
+UMBRAL_ESCANEO = 8            #puertos distintos -> escaneo
+UMBRAL_NMAP = 18              #puertos distintos -> escaneo tipo Nmap
 COOLDOWN_ESCANEO = 45.0
-PAUSA_ESCANEO = 15.0          # inactividad que cierra una sesión de escaneo
-SESION_ESCANEO_MAX = 300.0    # duración máxima de una misma sesión de barrido
+PAUSA_ESCANEO = 15.0          #inactividad que cierra una sesión de escaneo
+SESION_ESCANEO_MAX = 300.0    #duración máxima de una misma sesión de barrido
 ACTUALIZAR_ESCANEO_CADA = 1.0
 ACTUALIZAR_ESCANEO_PUERTOS = 15
 
 VENTANA_BRUTA = 30.0
-UMBRAL_BRUTA = 10             # conexiones al mismo puerto de autenticación
+UMBRAL_BRUTA = 10             #conexiones al mismo puerto de autenticación
 COOLDOWN_BRUTA = 60.0
 
 _LOOPBACK = {"127.0.0.1", "::1", "localhost", "::ffff:127.0.0.1"}
@@ -46,8 +46,7 @@ PUERTOS_AUTH = {
     1433, 1521, 3306, 3389, 5432, 5900, 6379, 27017,
 }
 
-# (nombre, severidad, regex). Patrones estrictos para evitar falsos positivos:
-# se exige contexto de ataque real, no una simple palabra o símbolo aislado.
+
 PATRONES_HACK = (
     ("Inyección SQL", "critica", re.compile(
         r"(\bunion\s+(?:all\s+)?select\b"
@@ -124,7 +123,7 @@ class Detector:
         for ip in viejos:
             del self._clientes[ip]
 
-    # ------------------------------------------------------------------ escaneo
+    # ------------------------------------------------------------------ escaneooooooooooooooooooooooooooo
     @staticmethod
     def _nivel_sesion(ses):
         total = len(ses["puertos"])
@@ -183,8 +182,7 @@ class Detector:
         )
         ses["evento_id"] = evento["id"]
 
-        # Reutiliza una alerta de escaneo activa reciente de la misma IP
-        # (cooldown) para no inundar el panel con avisos por cada ráfaga.
+
         existente = registro.buscar_alerta_escaneo(
             ip, ahora - COOLDOWN_ESCANEO)
         nivel_existente = 0
@@ -211,8 +209,7 @@ class Detector:
                 )
                 ses["alerta_nivel"] = nivel
             else:
-                # La alerta activa ya es más grave (p. ej. Nmap): solo se
-                # contabiliza la repetición sin rebajar su severidad.
+
                 alerta = registro.actualizar_alerta(
                     existente["id"],
                     repeticiones=repeticiones,
@@ -312,11 +309,7 @@ class Detector:
 
     def _registrar_escaneo(self, ip, puerto, ahora, firma=False, fragmento="",
                            servicio=None, es_syn=False):
-        """Registra un puerto tocado y mantiene la sesión de escaneo abierta.
 
-        Devuelve información del estado de escaneo para que la conexión normal
-        no se registre mientras el barrido sigue en curso.
-        """
         with self._lock:
             cliente = self._cliente(ip, ahora)
             ses = cliente.get("escaneo")
@@ -418,14 +411,10 @@ class Detector:
             servicio = nombre_servicio(puerto)
         ip = str(ip or "desconocida")
 
-        # 0) El tráfico loopback es local (el propio equipo) y no es una
-        # amenaza: se ignora por completo para no generar alertas falsas.
         if _es_loopback(ip):
             return {"ok": True, "ignorado": True, "local": True}
 
-        # 1) IP bloqueada: se rechaza y se registra (con rate-limit). Aun así
-        # se sigue contando el puerto en la sesión de escaneo para que un
-        # barrido no quede truncado al bloquear la IP.
+
         if protection.esta_bloqueado(ip):
             protection.registrar_intento(ip)
             with self._lock:
@@ -455,8 +444,7 @@ class Detector:
 
         with self._lock:
             cliente = self._cliente(ip, ahora)
-            # Puertos distintos recientes (para no registrar como conexión
-            # normal cada puerto de un barrido).
+
             puertos = cliente["puertos"]
             for p, ts in list(puertos.items()):
                 if ahora - ts > VENTANA_ESCANEO:
@@ -472,7 +460,7 @@ class Detector:
             servicio=servicio)
         emitido = bool(info_escaneo.get("en_escaneo"))
 
-        # 2) Intentos de hacking por firma del payload
+
         hack_coincidencias = []
         for nombre, severidad, patron in PATRONES_HACK:
             if patron.search(texto) or patron.search(texto_dec):
@@ -506,7 +494,7 @@ class Detector:
             if protection.esta_bloqueado(ip):
                 return {"ok": True, "bloqueado": True, "hack": True}
 
-        # 2b) Inspección NGFW: DPI/IPS, aplicación L7 y filtro web
+
         info_ngfw = None
         try:
             from system.ngfw import motor as ngfw_motor
@@ -539,7 +527,7 @@ class Detector:
         if info_ngfw and info_ngfw.get("hallazgos"):
             emitido = True
 
-        # 3) Bots / clientes automatizados (no duplicar si ya es un hack)
+
         info_bot = analizar_bot(texto) if not hack_coincidencias else None
         if info_bot:
             with self._lock:
@@ -578,7 +566,7 @@ class Detector:
                     if protection.esta_bloqueado(ip):
                         return {"ok": True, "bloqueado": True, "bot": True}
 
-        # 4) Fuerza bruta contra servicios de autenticación
+
         if puerto in PUERTOS_AUTH:
             with self._lock:
                 cliente = self._cliente(ip, ahora)
@@ -610,7 +598,7 @@ class Detector:
                 if protection.esta_bloqueado(ip):
                     return {"ok": True, "bloqueado": True, "hack": True}
 
-        # 5) Conexión normal (solo la primera de cada ráfaga, con rate-limit)
+
         if not emitido:
             with self._lock:
                 cliente = self._cliente(ip, ahora)
@@ -629,7 +617,7 @@ class Detector:
         return {"ok": True, "bloqueado": protection.esta_bloqueado(ip)}
 
     def registrar_syn(self, ip, puerto):
-        """Detecta paquetes SYN entrantes (escaneos -sS) sin completar TCP."""
+
         ahora = time.time()
         try:
             puerto = int(puerto)

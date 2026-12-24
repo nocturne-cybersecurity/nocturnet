@@ -98,7 +98,7 @@ LETRAS = {
     ],
 }
 
-TAGLINE = "FIREWALL  ·  PUERTOS SIMULADOS  ·  DETECCIÓN DE ESCANEOS  ·  IA & BOTS"
+TAGLINE = "FIREWALL  /  PUERTOS SIMULADOS  /  DETECCIÓN DE ESCANEOS  /  IA & BOTS"
 
 
 def _color_enabled() -> bool:
